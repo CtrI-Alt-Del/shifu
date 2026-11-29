@@ -13,6 +13,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from shifu.communication.core.interfaces import PushNotificationProvider
 from shifu.communication.database.sqlalchemy import SqlalchemyCommunicationDatabase
 from shifu.communication.messaging.inngest import CommunicationInngestMessaging
+from shifu.communication.providers.account_data_export import (
+    CommunicationAccountDataExportProvider,
+)
 from shifu.communication.providers.push import PywebpushPushNotificationProvider
 from shifu.communication.rest.router import CommunicationRouter
 from shifu.composition import (
@@ -40,6 +43,9 @@ from shifu.curriculum.providers.curriculum_mentor_catalog_provider import (
 from shifu.curriculum.rest.router import CurriculumRouter
 from shifu.gamification.database.sqlalchemy import SqlalchemyGamificationDatabase
 from shifu.gamification.messaging.inngest import GamificationInngestMessaging
+from shifu.gamification.providers.gamification_account_data_export_provider import (
+    GamificationAccountDataExportProvider,
+)
 from shifu.gamification.providers.gamification_mentor_facts_provider import (
     GamificationMentorFactsProvider,
 )
@@ -81,6 +87,9 @@ from shifu.intelligence.core.interfaces import (
     MentorRouteProvider,
     MentorTelemetryProvider,
 )
+from shifu.intelligence.providers.intelligence_account_data_export_provider import (
+    IntelligenceAccountDataExportProvider,
+)
 from shifu.intelligence.providers.ai_quota_calendar.zoneinfo import (
     ZoneinfoAiQuotaCalendarProvider,
 )
@@ -114,6 +123,9 @@ from shifu.learning.core.use_cases.get_competency_detail_use_case import (
 from shifu.learning.database.sqlalchemy import SqlalchemyLearningDatabase
 from shifu.learning.messaging.inngest import LearningInngestMessaging
 from shifu.learning.core.domain.events import MentorSkillActionResolvedEvent
+from shifu.learning.providers.learning_account_data_export_provider import (
+    LearningAccountDataExportProvider,
+)
 from shifu.learning.providers.learning_mentor_context_provider import (
     LearningMentorContextProvider,
 )
@@ -670,6 +682,12 @@ class FastAPIApp:
         app.state.identity_database = identity_database
         app.state.account_activity_provider = account_activity_provider
         app.state.account_erasure_provider = account_erasure_provider
+        app.state.account_data_export_providers = {
+            'learning': LearningAccountDataExportProvider(database_engine),
+            'gamification': GamificationAccountDataExportProvider(database_engine),
+            'intelligence': IntelligenceAccountDataExportProvider(database_engine),
+            'communication': CommunicationAccountDataExportProvider(database_engine),
+        }
         app.state.communication_database = communication_database
         app.state.confirmation_delivery_gateway = confirmation_workflow
         app.state.password_recovery_delivery_gateway = password_recovery_workflow

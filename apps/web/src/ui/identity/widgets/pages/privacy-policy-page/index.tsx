@@ -47,12 +47,12 @@ export const PrivacyPolicyPage = () => {
             seus direitos.
           </p>
           <p className='mt-4 text-sm text-muted-foreground'>
-            Versão 1.0. Atualizada em 21 de outubro de 2026.
+            Versão 1.1. Atualizada em 24 de novembro de 2026.
           </p>
         </div>
 
         <div className='mt-12 grid min-w-0 gap-10 lg:mt-16 lg:grid-cols-[240px_minmax(0,740px)] lg:justify-between lg:gap-16'>
-          <aside className='min-w-0 border-b border-border pb-8 lg:border-b-0 lg:pb-0'>
+          <aside className='min-w-0 border-b border-border pb-8 lg:sticky lg:top-8 lg:self-start lg:border-b-0 lg:pb-0'>
             <nav aria-label='Conteúdo da política'>
               <h2 className='font-sans text-sm font-semibold text-foreground'>
                 Nesta página
@@ -410,11 +410,17 @@ export const PrivacyPolicyPage = () => {
               </h2>
               <div className='mt-4 space-y-4 leading-7 text-secondary-foreground'>
                 <p>
-                  Você pode pedir o encerramento da conta e a eliminação de dados pessoais
+                  Você pode encerrar a conta no próprio Shifu, em Conta, na opção Excluir
+                  conta. Para confirmar, informe a senha atual. Se preferir, faça o pedido
                   pelo canal de privacidade. Depois da confirmação do encerramento, o
                   acesso é interrompido imediatamente e os dados da conta nos sistemas
                   ativos são eliminados em até 24 horas, salvo conservação permitida ou
                   exigida por lei.
+                </p>
+                <p>
+                  Rascunhos guardados em um navegador que ficou desconectado só são
+                  apagados quando ele volta a se comunicar com o Shifu. Depois do
+                  encerramento, o mesmo e-mail pode ser usado para criar uma nova conta.
                 </p>
                 <p>
                   Registros de acesso à aplicação são conservados por seis meses, conforme
@@ -473,7 +479,7 @@ export const PrivacyPolicyPage = () => {
                 .
               </p>
               <p className='mt-5 text-sm text-muted-foreground'>
-                Shifu · Política de privacidade · Versão 1.0 · 21 de outubro de 2026
+                Shifu · Política de privacidade · Versão 1.1 · 24 de novembro de 2026
               </p>
             </footer>
           </article>

@@ -35,3 +35,6 @@ from .password_recovery_delivery_gateway import (
     PasswordRecoveryDeliveryRequest as PasswordRecoveryDeliveryRequest,
     PasswordRecoveryDeliveryResult as PasswordRecoveryDeliveryResult,
 )
+from .account_data_workbook_provider import (
+    AccountDataWorkbookProvider as AccountDataWorkbookProvider,
+)

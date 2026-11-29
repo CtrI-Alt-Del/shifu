@@ -6,7 +6,10 @@ from typing import Annotated, cast
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from shifu.identity.core.interfaces import IdentityDatabase
+from shifu.identity.core.interfaces import (
+    AccountDataWorkbookProvider,
+    IdentityDatabase,
+)
 from shifu.identity.core.interfaces import (
     ActionTokenProvider,
     ConfirmationDeliveryGateway,
@@ -15,12 +18,16 @@ from shifu.identity.core.interfaces import (
 from shifu.identity.providers.auth.password_hashing.argon2id_hash_provider import (
     Argon2idHashProvider,
 )
+from shifu.identity.providers.account_data_export import (
+    OpenpyxlAccountDataWorkbookProvider,
+)
 from shifu.identity.providers.security import PendingConfirmationHandleProvider
 from shifu.shared.constants import ENVIRONMENT
 from shifu.shared.core.domain.errors import AuthorizationError
 from shifu.shared.core.domain.structures import AuthenticatedUser
 from shifu.shared.core.interfaces import (
     AccountActivityProvider,
+    AccountDataExportProvider,
     AuthenticationProvider,
     ClockProvider,
     IdentifierProvider,
@@ -89,6 +96,16 @@ class IdentityPipe:
     @staticmethod
     def get_account_activity_provider(request: Request) -> AccountActivityProvider:
         return request.app.state.account_activity_provider
+
+    @staticmethod
+    def get_account_data_export_providers(
+        request: Request,
+    ) -> dict[str, AccountDataExportProvider]:
+        return request.app.state.account_data_export_providers
+
+    @staticmethod
+    def get_account_data_workbook_provider() -> AccountDataWorkbookProvider:
+        return OpenpyxlAccountDataWorkbookProvider()
 
     @staticmethod
     async def get_authenticated_user(
