@@ -1,5 +1,6 @@
 import type { AccountAppearance } from '@/core/identity/account-appearance'
 import type { RestClient } from '@/core/shared/interfaces/rest-client'
+import type { RestResponse } from '@/core/shared/responses/rest-response'
 
 export type IdentityProfile = {
   account_id: string
@@ -118,6 +119,17 @@ export const IdentityService = (restClient: RestClient) => {
       })
       if (response.isFailure) response.throwError()
       return response.body
+    },
+    async exportAccountData(
+      accessToken: string,
+      signal?: AbortSignal,
+    ): Promise<RestResponse<Blob>> {
+      const response = await restClient.getFile('/identity/accounts/me/data-export', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal,
+      })
+      if (response.isFailure) response.throwError()
+      return response
     },
     async updateAccountProfile(
       accessToken: string,

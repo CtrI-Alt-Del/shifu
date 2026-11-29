@@ -1,3 +1,6 @@
+from shifu.identity.rest.controllers.export_account_data_controller import (
+    ExportAccountDataController,
+)
 from shifu.identity.rest.controllers.get_account_profile_controller import (
     GetAccountProfileController,
 )
@@ -78,6 +81,7 @@ class IdentityRouter:
     def register() -> APIRouter:
         router = APIRouter(prefix='/identity', tags=['identity'])
         GetAccountProfileController.handle(router)
+        ExportAccountDataController.handle(router)
         UpdateAccountProfileController.handle(router)
         ChangePasswordController.handle(router)
         SignInController.handle(router)

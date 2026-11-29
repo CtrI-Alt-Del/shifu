@@ -35,6 +35,7 @@ import { Route as GamificationCalendarIndexRouteImport } from './routes/gamifica
 import { Route as GamificationOverviewIndexRouteImport } from './routes/gamification/overview/index'
 import { Route as GamificationXpHistoryIndexRouteImport } from './routes/gamification/xp-history/index'
 import { Route as IntelligenceMemoriesIndexRouteImport } from './routes/intelligence/memories/index'
+import { Route as ApiIdentityAccountDataExportIndexRouteImport } from './routes/api/identity/account-data-export/index'
 import { Route as ApiIdentityBrowserDataCapabilitiesIndexRouteImport } from './routes/api/identity/browser-data-capabilities/index'
 import { Route as ApiIdentityBrowserDataValidationsIndexRouteImport } from './routes/api/identity/browser-data-validations/index'
 import { Route as ApiInternalIdentityAccountClosureRouteImport } from './routes/api/internal/identity/account-closure'
@@ -191,6 +192,12 @@ const IntelligenceMemoriesIndexRoute =
   IntelligenceMemoriesIndexRouteImport.update({
     id: '/intelligence/memories/',
     path: '/intelligence/memories/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiIdentityAccountDataExportIndexRoute =
+  ApiIdentityAccountDataExportIndexRouteImport.update({
+    id: '/api/identity/account-data-export/',
+    path: '/api/identity/account-data-export/',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiIdentityBrowserDataCapabilitiesIndexRoute =
@@ -367,6 +374,7 @@ export interface FileRoutesByFullPath {
   '/gamification/xp-history/': typeof GamificationXpHistoryIndexRoute
   '/intelligence/memories/': typeof IntelligenceMemoriesIndexRoute
   '/api/internal/identity/account-closure': typeof ApiInternalIdentityAccountClosureRoute
+  '/api/identity/account-data-export/': typeof ApiIdentityAccountDataExportIndexRoute
   '/api/identity/browser-data-capabilities/': typeof ApiIdentityBrowserDataCapabilitiesIndexRoute
   '/api/identity/browser-data-validations/': typeof ApiIdentityBrowserDataValidationsIndexRoute
   '/intelligence/planner/$planningId/': typeof IntelligencePlannerPlanningIdIndexRoute
@@ -414,6 +422,7 @@ export interface FileRoutesByTo {
   '/gamification/xp-history': typeof GamificationXpHistoryIndexRoute
   '/intelligence/memories': typeof IntelligenceMemoriesIndexRoute
   '/api/internal/identity/account-closure': typeof ApiInternalIdentityAccountClosureRoute
+  '/api/identity/account-data-export': typeof ApiIdentityAccountDataExportIndexRoute
   '/api/identity/browser-data-capabilities': typeof ApiIdentityBrowserDataCapabilitiesIndexRoute
   '/api/identity/browser-data-validations': typeof ApiIdentityBrowserDataValidationsIndexRoute
   '/intelligence/planner/$planningId': typeof IntelligencePlannerPlanningIdIndexRoute
@@ -463,6 +472,7 @@ export interface FileRoutesById {
   '/gamification/xp-history/': typeof GamificationXpHistoryIndexRoute
   '/intelligence/memories/': typeof IntelligenceMemoriesIndexRoute
   '/api/internal/identity/account-closure': typeof ApiInternalIdentityAccountClosureRoute
+  '/api/identity/account-data-export/': typeof ApiIdentityAccountDataExportIndexRoute
   '/api/identity/browser-data-capabilities/': typeof ApiIdentityBrowserDataCapabilitiesIndexRoute
   '/api/identity/browser-data-validations/': typeof ApiIdentityBrowserDataValidationsIndexRoute
   '/intelligence/planner/$planningId/': typeof IntelligencePlannerPlanningIdIndexRoute
@@ -514,6 +524,7 @@ export interface FileRouteTypes {
     | '/gamification/xp-history/'
     | '/intelligence/memories/'
     | '/api/internal/identity/account-closure'
+    | '/api/identity/account-data-export/'
     | '/api/identity/browser-data-capabilities/'
     | '/api/identity/browser-data-validations/'
     | '/intelligence/planner/$planningId/'
@@ -561,6 +572,7 @@ export interface FileRouteTypes {
     | '/gamification/xp-history'
     | '/intelligence/memories'
     | '/api/internal/identity/account-closure'
+    | '/api/identity/account-data-export'
     | '/api/identity/browser-data-capabilities'
     | '/api/identity/browser-data-validations'
     | '/intelligence/planner/$planningId'
@@ -609,6 +621,7 @@ export interface FileRouteTypes {
     | '/gamification/xp-history/'
     | '/intelligence/memories/'
     | '/api/internal/identity/account-closure'
+    | '/api/identity/account-data-export/'
     | '/api/identity/browser-data-capabilities/'
     | '/api/identity/browser-data-validations/'
     | '/intelligence/planner/$planningId/'
@@ -649,6 +662,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   IntelligenceMemoriesIndexRoute: typeof IntelligenceMemoriesIndexRoute
   ApiInternalIdentityAccountClosureRoute: typeof ApiInternalIdentityAccountClosureRoute
+  ApiIdentityAccountDataExportIndexRoute: typeof ApiIdentityAccountDataExportIndexRoute
   ApiIdentityBrowserDataCapabilitiesIndexRoute: typeof ApiIdentityBrowserDataCapabilitiesIndexRoute
   ApiIdentityBrowserDataValidationsIndexRoute: typeof ApiIdentityBrowserDataValidationsIndexRoute
   IntelligencePlannerPlanningIdIndexRoute: typeof IntelligencePlannerPlanningIdIndexRoute
@@ -849,6 +863,13 @@ declare module '@tanstack/react-router' {
       path: '/intelligence/memories'
       fullPath: '/intelligence/memories/'
       preLoaderRoute: typeof IntelligenceMemoriesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/identity/account-data-export/': {
+      id: '/api/identity/account-data-export/'
+      path: '/api/identity/account-data-export'
+      fullPath: '/api/identity/account-data-export/'
+      preLoaderRoute: typeof ApiIdentityAccountDataExportIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/identity/browser-data-capabilities/': {
@@ -1095,6 +1116,8 @@ const rootRouteChildren: RootRouteChildren = {
   IntelligenceMemoriesIndexRoute: IntelligenceMemoriesIndexRoute,
   ApiInternalIdentityAccountClosureRoute:
     ApiInternalIdentityAccountClosureRoute,
+  ApiIdentityAccountDataExportIndexRoute:
+    ApiIdentityAccountDataExportIndexRoute,
   ApiIdentityBrowserDataCapabilitiesIndexRoute:
     ApiIdentityBrowserDataCapabilitiesIndexRoute,
   ApiIdentityBrowserDataValidationsIndexRoute:
