@@ -49,10 +49,40 @@ function createPageState(overrides: Record<string, unknown> = {}) {
       },
     },
     isSubmitting: false,
+    isUnderage: false,
     message: null,
     submit: vi.fn((event: React.FormEvent<HTMLFormElement>) => event.preventDefault()),
     ...overrides,
   } as unknown as ReturnType<typeof useRegisterPage>
+}
+
+function createFieldState(
+  values: Record<string, unknown>,
+  errors: Record<string, string> = {},
+) {
+  return {
+    Field: ({
+      children,
+      name,
+    }: {
+      children: (field: {
+        handleBlur: () => void
+        handleChange: (value: unknown) => void
+        name: string
+        state: { meta: { errors: unknown[] }; value: unknown }
+      }) => ReactNode
+      name: string
+    }) =>
+      children({
+        handleBlur: vi.fn(),
+        handleChange: vi.fn(),
+        name,
+        state: {
+          meta: { errors: errors[name] ? [errors[name]] : [] },
+          value: name in values ? values[name] : name === 'acceptedTerms' ? false : '',
+        },
+      }),
+  }
 }
 
 describe('RegisterPage', () => {
@@ -143,6 +173,86 @@ describe('RegisterPage', () => {
     expect(screen.getByText('A senha não atende aos requisitos.')).toBeVisible()
   })
 
+  it('asks for an age range and the terms acceptance', () => {
+    render(<RegisterPage />)
+
+    expect(screen.getByRole('group', { name: 'Qual é a sua idade?' })).toBeVisible()
+    fireEvent.click(screen.getByRole('radio', { name: 'De 12 a 17 anos' }))
+    expect(fieldChangeMocks.get('ageRange')).toHaveBeenCalledWith('teen')
+
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'Li e aceito a Política de privacidade.',
+      }),
+    )
+    expect(fieldChangeMocks.get('acceptedTerms')).toHaveBeenCalledWith(true)
+  })
+
+  it('tells a teenager that a guardian should follow their use', () => {
+    useRegisterPageMock.mockReturnValue(
+      createPageState({ form: createFieldState({ ageRange: 'teen' }) }),
+    )
+
+    render(<RegisterPage />)
+
+    expect(screen.getByRole('radio', { name: 'De 12 a 17 anos' })).toBeChecked()
+    expect(
+      screen.getByText(
+        'Depois que você confirmar seu e-mail, um responsável precisará autorizar seu uso do Shifu.',
+      ),
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Criar conta' })).toBeEnabled()
+  })
+
+  it('blocks sign-up for a child under 12', () => {
+    useRegisterPageMock.mockReturnValue(
+      createPageState({
+        form: createFieldState(
+          { acceptedTerms: true, ageRange: 'child' },
+          { ageRange: 'O Shifu não está disponível para essa idade.' },
+        ),
+        isUnderage: true,
+      }),
+    )
+
+    render(<RegisterPage />)
+
+    expect(screen.getByRole('radio', { name: 'Menos de 12 anos' })).toBeChecked()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'O Shifu não está disponível para essa idade.',
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Nenhuma conta será criada.')
+    expect(screen.getByRole('group', { name: 'Qual é a sua idade?' })).toHaveAttribute(
+      'aria-describedby',
+      'register-age-unavailable',
+    )
+    expect(screen.getByRole('button', { name: 'Criar conta' })).toBeDisabled()
+  })
+
+  it('shows the age and privacy policy errors next to their fields', () => {
+    useRegisterPageMock.mockReturnValue(
+      createPageState({
+        form: createFieldState(
+          {},
+          {
+            acceptedTerms: 'Aceite a Política de privacidade para criar sua conta.',
+            ageRange: 'Informe sua faixa de idade.',
+          },
+        ),
+      }),
+    )
+
+    render(<RegisterPage />)
+
+    expect(screen.getByText('Informe sua faixa de idade.')).toBeVisible()
+    expect(
+      screen.getByText('Aceite a Política de privacidade para criar sua conta.'),
+    ).toBeVisible()
+    expect(
+      screen.getByRole('checkbox', { name: 'Li e aceito a Política de privacidade.' }),
+    ).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('disables fields and delegates submission while registration is pending', () => {
     const pageState = createPageState({ isSubmitting: true })
     useRegisterPageMock.mockReturnValue(pageState)
@@ -154,6 +264,12 @@ describe('RegisterPage', () => {
     expect(screen.getByLabelText('Nome de exibição')).toBeDisabled()
     expect(screen.getByLabelText('E-mail')).toBeDisabled()
     expect(screen.getByLabelText('Senha')).toBeDisabled()
+    expect(screen.getByRole('radio', { name: '18 anos ou mais' })).toBeDisabled()
+    expect(
+      screen.getByRole('checkbox', {
+        name: 'Li e aceito a Política de privacidade.',
+      }),
+    ).toBeDisabled()
     expect(pageState.submit).toHaveBeenCalledOnce()
   })
 })

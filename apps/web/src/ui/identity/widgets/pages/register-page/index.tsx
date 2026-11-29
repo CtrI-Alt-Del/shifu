@@ -1,13 +1,21 @@
 import { Anchor } from '@/ui/shared/widgets/components/anchor'
 import { Icon } from '@/ui/shared/widgets/components/icon'
 import { Button } from '@/ui/shadcn/button'
+import { Checkbox } from '@/ui/shadcn/checkbox'
 import { Input } from '@/ui/shadcn/input'
 import { Label } from '@/ui/shadcn/label'
+import { RadioGroup, RadioGroupItem } from '@/ui/shadcn/radio-group'
 
-import { useRegisterPage } from './use-register-page'
+import { type RegisterAgeRange, useRegisterPage } from './use-register-page'
+
+const AGE_RANGE_OPTIONS: { label: string; value: RegisterAgeRange }[] = [
+  { label: '18 anos ou mais', value: 'adult' },
+  { label: 'De 12 a 17 anos', value: 'teen' },
+  { label: 'Menos de 12 anos', value: 'child' },
+]
 
 export const RegisterPage = () => {
-  const { alertRef, form, isSubmitting, message, submit } = useRegisterPage()
+  const { alertRef, form, isSubmitting, isUnderage, message, submit } = useRegisterPage()
 
   return (
     <div className='relative isolate flex min-h-dvh w-full items-center justify-center overflow-x-hidden px-5 py-8 sm:py-12'>
@@ -99,6 +107,87 @@ export const RegisterPage = () => {
               </div>
             )}
           </form.Field>
+          <form.Field name='ageRange'>
+            {(field) => (
+              <fieldset
+                aria-describedby={
+                  field.state.value === 'child'
+                    ? 'register-age-unavailable'
+                    : field.state.meta.errors[0]
+                      ? 'register-age-error'
+                      : undefined
+                }
+                className='flex flex-col gap-2'
+                disabled={isSubmitting}
+              >
+                <legend className='mb-2 text-sm font-medium text-foreground'>
+                  Qual é a sua idade?
+                </legend>
+                <RadioGroup
+                  className='flex flex-col gap-2'
+                  name={field.name}
+                  onValueChange={(value) => field.handleChange(value as RegisterAgeRange)}
+                  value={field.state.value}
+                >
+                  {AGE_RANGE_OPTIONS.map((option) => (
+                    <RadioGroupItem
+                      key={option.value}
+                      label={option.label}
+                      value={option.value}
+                    />
+                  ))}
+                </RadioGroup>
+                {field.state.value === 'teen' && (
+                  <p className='text-sm text-secondary-foreground'>
+                    Depois que você confirmar seu e-mail, um responsável precisará
+                    autorizar seu uso do Shifu.
+                  </p>
+                )}
+                {field.state.value === 'child' && (
+                  <output
+                    className='flex flex-col gap-1 rounded-md border border-primary bg-accent px-4 py-3'
+                    id='register-age-unavailable'
+                  >
+                    <span className='block font-semibold text-selo-text'>
+                      O Shifu não está disponível para essa idade.
+                    </span>
+                    <span className='block text-sm text-secondary-foreground'>
+                      Converse com um responsável sobre o seu estudo. Nenhuma conta será
+                      criada.
+                    </span>
+                  </output>
+                )}
+                {field.state.value !== 'child' && field.state.meta.errors[0] && (
+                  <p className='text-sm text-selo-text' id='register-age-error'>
+                    {String(field.state.meta.errors[0])}
+                  </p>
+                )}
+              </fieldset>
+            )}
+          </form.Field>
+          <form.Field name='acceptedTerms'>
+            {(field) => (
+              <div className='flex flex-col gap-2'>
+                <Checkbox
+                  aria-describedby={
+                    field.state.meta.errors[0] ? 'register-terms-error' : undefined
+                  }
+                  aria-invalid={field.state.meta.errors[0] ? true : undefined}
+                  checked={field.state.value}
+                  className={field.state.meta.errors[0] ? 'border-selo-text!' : ''}
+                  disabled={isSubmitting}
+                  label='Li e aceito a Política de privacidade.'
+                  name={field.name}
+                  onCheckedChange={(checked) => field.handleChange(checked)}
+                />
+                {field.state.meta.errors[0] && (
+                  <p className='text-sm text-selo-text' id='register-terms-error'>
+                    {String(field.state.meta.errors[0])}
+                  </p>
+                )}
+              </div>
+            )}
+          </form.Field>
           {message && (
             <div
               aria-live='assertive'
@@ -111,7 +200,11 @@ export const RegisterPage = () => {
               <span>{message}</span>
             </div>
           )}
-          <Button aria-busy={isSubmitting} disabled={isSubmitting} type='submit'>
+          <Button
+            aria-busy={isSubmitting}
+            disabled={isSubmitting || isUnderage}
+            type='submit'
+          >
             {isSubmitting && (
               <Icon className='animate-spin' name='loader-circle' size={16} />
             )}
