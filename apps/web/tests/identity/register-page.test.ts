@@ -58,6 +58,41 @@ test.describe('RegisterPage route with mocked transport', () => {
       'invalid-email',
     )
     await expect(page.getByText('Informe um e-mail válido.')).toBeVisible()
+    await expect(page.getByText('Informe sua faixa de idade.')).toBeVisible()
+    await expect(
+      page.getByText('Aceite a Política de privacidade para criar sua conta.'),
+    ).toBeVisible()
+  })
+
+  test('blocks sign-up without a request when the user is under 12', async ({ page }) => {
+    let registrationRequests = 0
+    await page.route('**/api/auth/register/identity', async (route) => {
+      registrationRequests += 1
+      await route.abort()
+    })
+
+    await page.goto('/register/')
+    await expect(page.locator('body')).toHaveAttribute('data-hydrated', 'true', {
+      timeout: 30_000,
+    })
+    const childRange = page.getByRole('radio', { name: 'Menos de 12 anos' })
+    await childRange.locator('..').click()
+    await expect(childRange).toBeChecked()
+
+    await expect(page.getByRole('status')).toContainText(
+      'O Shifu não está disponível para essa idade.',
+    )
+    await expect(page.getByRole('button', { name: 'Criar conta' })).toBeDisabled()
+
+    const teenRange = page.getByRole('radio', { name: 'De 12 a 17 anos' })
+    await teenRange.locator('..').click()
+    await expect(
+      page.getByText(
+        'Depois que você confirmar seu e-mail, um responsável precisará autorizar seu uso do Shifu.',
+      ),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Criar conta' })).toBeEnabled()
+    expect(registrationRequests).toBe(0)
   })
 
   test('posts registration credentials only to the same-origin BFF and continues pending', async ({
@@ -85,6 +120,14 @@ test.describe('RegisterPage route with mocked transport', () => {
       .fill(registration.displayName)
     await page.getByRole('textbox', { name: 'E-mail' }).fill(registration.email)
     await page.getByRole('textbox', { name: 'Senha' }).fill(password)
+    const adultRange = page.getByRole('radio', { name: '18 anos ou mais' })
+    const terms = page.getByRole('checkbox', {
+      name: 'Li e aceito a Política de privacidade.',
+    })
+    await adultRange.locator('..').click()
+    await terms.locator('..').click()
+    await expect(adultRange).toBeChecked()
+    await expect(terms).toBeChecked()
     await page.getByRole('button', { name: 'Criar conta' }).click()
 
     await expect(page).toHaveURL(/\/pending-confirmation\/?$/)
