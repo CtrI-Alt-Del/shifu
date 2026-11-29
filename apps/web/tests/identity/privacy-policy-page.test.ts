@@ -36,7 +36,7 @@ test.describe('PrivacyPolicyPage public route', () => {
     ).not.toBeVisible()
     await expect(page).toHaveTitle('Política de privacidade — Shifu')
     await expect(
-      page.getByText('Versão 1.0. Atualizada em 21 de outubro de 2026.'),
+      page.getByText('Versão 1.1. Atualizada em 24 de novembro de 2026.'),
     ).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440)
     await page.screenshot({
