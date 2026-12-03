@@ -145,12 +145,12 @@ Changes needed beyond the Spec file tree, all in contract:
 | --- | --- |
 | Candidate | `feat/shifu-137` from `cf11f1ec`, 2026-12-03 |
 | Completed | RF-01..RF-19, CA-01..CA-29; CI-01..CI-12; VM-01 |
-| Unfinished | Publication and current-head CI |
-| Uncommitted work | To be committed by `conclude-spec` |
+| Unfinished | Current-head CI and review conversations |
+| Uncommitted work | None |
 | Active processes | None |
 | Local environment changes | Local development database upgraded to `cdf474490f83`; seal key in ignored `apps/server/.env.local`; Playwright Chromium installed. Revoked accounts from EV-23 remain anonymized; accounts from the Playwright suites remain |
 | Blockers | None |
-| Next action | Commit, open the pull request, wait for CI and review |
+| Next action | Wait for CI and review on pull request 69 |
 
 # Delivery
 
@@ -163,7 +163,7 @@ Changes needed beyond the Spec file tree, all in contract:
 
 | Field | Result |
 | --- | --- |
-| Publication | Authorized by `conclude-spec` on 2026-12-02; in progress |
+| Publication | https://github.com/CtrI-Alt-Del/shifu/pull/69, branch `feat/shifu-137`, commits `5e22d35b`, `ff8b17c4`, `dfc7c0d4`, `69b3389d`, `b239c181`; current-head CI and review pending |
 | Source verification | Identity PRD 83001345 v9 and Communication PRD 86114306 v5, versions reconfirmed on 2026-12-03 |
 | Documentation Alignment | `documentation/modules.md` Communication paragraph updated; PRDs unchanged by implementation; deletion Spec contract reused and its tests pass; SHIFU-137 web scope widened with minimal BFF support by user decision |
 | Revision History | Revision 2 approved by the user on 2026-12-02 (ACH-01..ACH-04, CA-29). Revision 3, approved on 2026-12-02, records ACH-16; no code, schema or checker change, so results are retained. Identity PRD v9 and Communication PRD v5 unchanged |
