@@ -20,6 +20,27 @@ class SqlalchemyAccountsRepository:
         )
         return AccountMapper.to_domain(model) if model is not None else None
 
+    def find_by_id_for_update(self, account_id: str) -> Account | None:
+        return self.find_by_id(account_id)
+
+    def find_many_awaiting_guardian_created_before(
+        self,
+        created_before: datetime,
+        *,
+        limit: int,
+    ) -> list[Account]:
+        models = self._session.scalars(
+            select(AccountModel)
+            .where(
+                AccountModel.status == AccountStatus.AWAITING_GUARDIAN.value,
+                AccountModel.created_at <= created_before,
+            )
+            .order_by(AccountModel.created_at)
+            .with_for_update(skip_locked=True)
+            .limit(limit)
+        ).all()
+        return [AccountMapper.to_domain(model) for model in models]
+
     def find_many_active_by_ids(self, account_ids: Sequence[str]) -> list[Account]:
         if not account_ids:
             return []

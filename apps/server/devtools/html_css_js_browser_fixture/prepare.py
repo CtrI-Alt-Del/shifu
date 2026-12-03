@@ -52,6 +52,8 @@ def _prepare(database_url: str) -> None:
         os.environ['SHIFU_COMMUNICATION_ENCRYPTION_KEYS'] = (
             Fernet.generate_key().decode()
         )
+    if not os.environ.get('SHIFU_CLOSURE_NOTICE_SEAL_KEY', '').strip():
+        os.environ['SHIFU_CLOSURE_NOTICE_SEAL_KEY'] = Fernet.generate_key().decode()
 
     from sqlalchemy import select
 

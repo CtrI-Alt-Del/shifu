@@ -377,6 +377,9 @@ class TestAppErrorHandler:
             'email': 'learner@example.test',
             'password': 'Password123!',
             'display_name': 'Pessoa',
+            'age_range': 'adult',
+            'privacy_policy_accepted': True,
+            'privacy_policy_version': '1.1',
         }
         response = client.post(path, json=payload)
 

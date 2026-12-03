@@ -77,6 +77,9 @@ class TestResendEmailConfirmationController:
                         'display_name': 'Alan Turing',
                         'email': 'alan@example.com',
                         'password': 'correct horse battery staple',
+                        'age_range': 'adult',
+                        'privacy_policy_accepted': True,
+                        'privacy_policy_version': '1.1',
                     },
                 ),
             )
@@ -135,6 +138,9 @@ class TestResendEmailConfirmationController:
                         'display_name': 'Alan Turing',
                         'email': 'alan@example.com',
                         'password': 'correct horse battery staple',
+                        'age_range': 'adult',
+                        'privacy_policy_accepted': True,
+                        'privacy_policy_version': '1.1',
                     },
                 ),
             )

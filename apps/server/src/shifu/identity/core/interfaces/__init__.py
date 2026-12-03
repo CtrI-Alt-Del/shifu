@@ -38,3 +38,19 @@ from .password_recovery_delivery_gateway import (
 from .account_data_workbook_provider import (
     AccountDataWorkbookProvider as AccountDataWorkbookProvider,
 )
+from .closure_notice_seal_provider import (
+    ClosureNoticeSealProvider as ClosureNoticeSealProvider,
+)
+from .guardian_confirmation_seal_provider import (
+    GuardianConfirmationSealProvider as GuardianConfirmationSealProvider,
+)
+from .guardian_consent_delivery_gateway import (
+    AccountClosureNoticeDelivery as AccountClosureNoticeDelivery,
+    DeliveryQueueResult as DeliveryQueueResult,
+    GuardianAuthorizationDelivery as GuardianAuthorizationDelivery,
+    GuardianConfirmationDelivery as GuardianConfirmationDelivery,
+    GuardianConsentDeliveryGateway as GuardianConsentDeliveryGateway,
+)
+from .guardian_consents_repository import (
+    GuardianConsentsRepository as GuardianConsentsRepository,
+)

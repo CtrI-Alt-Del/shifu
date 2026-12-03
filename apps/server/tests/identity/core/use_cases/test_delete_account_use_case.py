@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from shifu.fakers.identity.entities import AccountFaker
-from shifu.identity.core.domain.enums import AccountStatus
+from shifu.identity.core.domain.enums import AccountAgeRange, AccountStatus
 from shifu.identity.core.domain.errors import (
     AccountDeletionNotAllowedError,
     InvalidCurrentPasswordError,
@@ -172,3 +172,18 @@ class TestDeleteAccountUseCase:
         assert result is existing
         self.repositories.accounts.find_by_id.assert_not_called()
         self.repositories.events.add.assert_not_called()
+
+    def test_should_remove_age_acceptance_and_consent_on_closure(self) -> None:
+        self.account.age_range = AccountAgeRange.TEEN
+        self.account.privacy_policy_accepted_at = self.now
+        self.account.privacy_policy_version = '1.1'
+
+        self.subject.execute(self.user, self.request)
+
+        assert self.account.age_range is None
+        assert self.account.privacy_policy_accepted_at is None
+        assert self.account.privacy_policy_version is None
+        self.repositories.guardian_consents.remove_by_account_id.assert_called_once_with(
+            self.account.id
+        )
+        self.repositories.account_erasures.set_closure_notice.assert_not_called()

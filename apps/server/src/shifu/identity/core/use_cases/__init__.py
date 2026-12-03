@@ -78,3 +78,32 @@ from .reconcile_account_external_effect_receipt_use_case import (
 from .export_account_data_use_case import (
     ExportAccountDataUseCase as ExportAccountDataUseCase,
 )
+from .account_closure import AccountClosure as AccountClosure
+from .account_closure import ClosureNoticeDispatch as ClosureNoticeDispatch
+from .get_guardian_consent_status_use_case import (
+    GetGuardianConsentStatusUseCase as GetGuardianConsentStatusUseCase,
+)
+from .request_guardian_consent_use_case import (
+    RequestGuardianConsentUseCase as RequestGuardianConsentUseCase,
+)
+from .resolve_guardian_authorization_link_use_case import (
+    ResolveGuardianAuthorizationLinkUseCase as ResolveGuardianAuthorizationLinkUseCase,
+)
+from .guardian_confirmation_dispatch import (
+    GuardianConfirmationDispatch as GuardianConfirmationDispatch,
+)
+from .requeue_pending_guardian_confirmations_use_case import (
+    RequeuePendingGuardianConfirmationsUseCase as RequeuePendingGuardianConfirmationsUseCase,
+)
+from .authorize_guardian_consent_use_case import (
+    AuthorizeGuardianConsentUseCase as AuthorizeGuardianConsentUseCase,
+)
+from .refuse_guardian_consent_use_case import (
+    RefuseGuardianConsentUseCase as RefuseGuardianConsentUseCase,
+)
+from .resolve_guardian_revocation_link_use_case import (
+    ResolveGuardianRevocationLinkUseCase as ResolveGuardianRevocationLinkUseCase,
+)
+from .revoke_guardian_consent_use_case import (
+    RevokeGuardianConsentUseCase as RevokeGuardianConsentUseCase,
+)

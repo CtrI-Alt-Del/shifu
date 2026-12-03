@@ -87,3 +87,46 @@ class TestIssuePendingConfirmationContextUseCase:
             self.subject.execute(account.id)
 
         self.token_repository.update.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ('account_status', 'token_status', 'issued'),
+        [
+            (AccountStatus.AWAITING_GUARDIAN, AccountActionTokenStatus.USED, True),
+            (AccountStatus.AWAITING_GUARDIAN, AccountActionTokenStatus.PENDING, False),
+            (AccountStatus.PENDING_CONFIRMATION, AccountActionTokenStatus.USED, False),
+            (AccountStatus.ACTIVE, AccountActionTokenStatus.USED, False),
+        ],
+    )
+    def test_should_issue_a_handle_only_for_a_restricted_account(
+        self,
+        account_status: AccountStatus,
+        token_status: AccountActionTokenStatus,
+        issued: bool,
+    ) -> None:
+        now = datetime(2026, 9, 23, tzinfo=UTC)
+        account = AccountFaker.fake(status=account_status)
+        self.clock_provider.now.return_value = now
+        self.pending_handle_provider.generate.return_value = 'A' * 43
+        self.pending_handle_provider.hash.return_value = 'new-handle-hash'
+        self.repositories.accounts.find_by_id.return_value = account
+        self.token_repository.find_latest_by_account_id_and_type.return_value = (
+            AccountActionToken(
+                id='01SHIFUPENDINGCONTEXT00003',
+                account_id=account.id,
+                type=AccountActionTokenType.EMAIL_CONFIRMATION,
+                status=token_status,
+                token_hash=CONFIRMATION_HASH,
+                issued_at=now,
+                expires_at=now,
+                updated_at=now,
+                communication_id='01SHIFUPENDINGCONTEXT00004',
+            )
+        )
+
+        if issued:
+            assert self.subject.execute(account.id) == 'A' * 43
+            self.token_repository.update.assert_called_once()
+        else:
+            with pytest.raises(ServiceUnavailableError):
+                self.subject.execute(account.id)
+            self.token_repository.update.assert_not_called()

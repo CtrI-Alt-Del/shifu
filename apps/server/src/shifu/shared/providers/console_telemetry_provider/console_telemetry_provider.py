@@ -107,6 +107,7 @@ class ConsoleTelemetryProvider(TelemetryProvider):
             'gamification.purge_profile_on_account_erasure',
             'communication.cancel_communication',
             'communication.deliver_communication',
+            'communication.purge_expired_closure_notices',
             'communication.purge_data_on_account_erasure',
             'learning.evaluate_choice_activity',
             'learning.purge_data_on_account_erasure',

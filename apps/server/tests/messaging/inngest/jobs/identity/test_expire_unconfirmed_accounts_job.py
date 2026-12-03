@@ -15,6 +15,7 @@ from shifu.identity.core.domain.events import (
 from shifu.identity.database.sqlalchemy.models import (
     AccountActionTokenModel,
     AccountModel,
+    GuardianConsentModel,
 )
 from shifu.communication.database.sqlalchemy.models import CommunicationModel
 
@@ -28,6 +29,9 @@ def _register_account(fixture: 'InngestFixture') -> None:
             'display_name': 'Expiry learner',
             'email': 'expiry-job@example.com',
             'password': 'Password123!',
+            'age_range': 'adult',
+            'privacy_policy_accepted': True,
+            'privacy_policy_version': '1.1',
         }
     ).encode()
     request = Request(  # noqa: S310 - local FastAPI fixture URL
@@ -97,6 +101,56 @@ class TestExpireUnconfirmedAccountsJob:
                 original_access_version,
             )
         )
+
+
+class TestExpireAwaitingGuardianAccountJob:
+    def test_registered_expiry_event_expires_an_account_awaiting_a_guardian(
+        self,
+        inngest_fixture: 'InngestFixture',
+    ) -> None:
+        _register_account(inngest_fixture)
+        inngest_fixture.wait_for_mail()
+
+        with inngest_fixture.inspection_session() as session:
+            account = session.scalar(
+                select(AccountModel).order_by(AccountModel.created_at)
+            )
+            assert account is not None
+            account_id = account.id
+            account.status = 'awaiting-guardian'
+            account.age_range = 'teen'
+            account.confirmed_at = account.created_at
+            account.created_at = account.created_at - timedelta(days=30, seconds=1)
+            session.add(
+                GuardianConsentModel(
+                    account_id=account_id,
+                    guardian_email='guardian@example.com',
+                    status='requested',
+                    requested_at=account.created_at,
+                    updated_at=account.created_at,
+                )
+            )
+            session.commit()
+
+        inngest_fixture.publish(
+            AccountExpiryRequestedEvent(
+                payload=AccountExpiryRequestedPayload(account_id=account_id)
+            ).name,
+            {'account_id': account_id},
+            f'{account_id}-guardian-expiry',
+        )
+
+        def expired(session: Session) -> bool:
+            stored = session.get(AccountModel, account_id)
+            return (
+                stored is not None
+                and stored.status == 'deleted'
+                and stored.deletion_reason == 'guardian-consent-expired'
+                and stored.age_range is None
+                and session.get(GuardianConsentModel, account_id) is None
+            )
+
+        inngest_fixture.wait_for_database(expired)
 
 
 def _is_expired_and_redacted(

@@ -28,6 +28,9 @@ class Request(BaseModel):
     display_name: str = Field(min_length=1)
     email: str = Field(min_length=1)
     password: str = Field(min_length=8)
+    age_range: Literal['adult', 'teen', 'child']
+    privacy_policy_accepted: Literal[True]
+    privacy_policy_version: str = Field(min_length=1, max_length=16)
 
     @field_validator('display_name')
     @classmethod
@@ -46,6 +49,14 @@ class Request(BaseModel):
             raise ValueError('Informe um e-mail válido.')
 
         return normalized
+
+    @field_validator('privacy_policy_accepted', mode='before')
+    @classmethod
+    def require_json_true(cls, value: object) -> object:
+        # Literal[True] alone also accepts the numbers 1 and 1.0.
+        if value is not True:
+            raise ValueError('Confirme para continuar.')
+        return value
 
 
 class Response(BaseModel):
@@ -111,6 +122,9 @@ class RegisterAccountController:
                     display_name=request.display_name,
                     email=request.email,
                     password=request.password,
+                    age_range=request.age_range,
+                    privacy_policy_accepted=request.privacy_policy_accepted,
+                    privacy_policy_version=request.privacy_policy_version,
                 )
             )
             return _RESPONSE_ADAPTER.validate_python(result, from_attributes=True)

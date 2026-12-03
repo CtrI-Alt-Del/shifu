@@ -1,6 +1,7 @@
 from uuid import uuid4
 
-from shifu.identity.core.domain.enums import AccountStatus
+from shifu.fakers.identity.entities import GuardianConsentFaker
+from shifu.identity.core.domain.enums import AccountAgeRange, AccountStatus
 from tests.fixtures.account_security_fixture import AccountSecurityFixture
 
 
@@ -92,3 +93,37 @@ class TestDeleteAccountController:
             account = repositories.accounts.find_by_id(fixture.account.id)
             assert account is not None
             assert account.status is AccountStatus.ACTIVE
+
+    def test_should_remove_age_acceptance_and_consent_on_deletion(
+        self, account_security: AccountSecurityFixture
+    ) -> None:
+        fixture = account_security
+        with fixture.database.transaction() as repositories:
+            account = repositories.accounts.find_by_id(fixture.account.id)
+            assert account is not None
+            account.age_range = AccountAgeRange.TEEN
+            account.privacy_policy_accepted_at = account.created_at
+            account.privacy_policy_version = '1.1'
+            repositories.accounts.update(account)
+            repositories.guardian_consents.add(
+                GuardianConsentFaker.fake(account_id=account.id)
+            )
+
+        response = fixture.client.post(
+            '/identity/account-deletions',
+            headers=fixture.headers(),
+            json={
+                'erasure_id': str(uuid4()),
+                'current_password': 'current-password',
+                'confirmed': True,
+            },
+        )
+
+        assert response.status_code == 202, response.text
+        with fixture.database.transaction() as repositories:
+            account = repositories.accounts.find_by_id(fixture.account.id)
+            assert account is not None
+            assert account.age_range is None
+            assert account.privacy_policy_accepted_at is None
+            assert account.privacy_policy_version is None
+            assert repositories.guardian_consents.find_by_account_id(account.id) is None

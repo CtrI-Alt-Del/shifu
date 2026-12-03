@@ -2,6 +2,7 @@ import os
 from collections.abc import Mapping
 from typing import ClassVar, Literal
 
+from cryptography.fernet import Fernet
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -74,6 +75,7 @@ class EnvironmentSettings(BaseModel):
     bff_base_url: str = DEFAULT_BFF_BASE_URL
     bff_shared_secret: str = DEFAULT_LOCAL_BFF_SHARED_SECRET
     communication_encryption_keys: tuple[str, ...] = ()
+    closure_notice_seal_key: str
     web_push_vapid_private_key: str | None = None
     web_push_vapid_public_key: str | None = None
     web_push_subject: str | None = None
@@ -103,6 +105,8 @@ class EnvironmentSettings(BaseModel):
         if not self.communication_encryption_keys:
             raise ValueError('Communication encryption keys are required')
 
+        self._validate_closure_notice_seal_key()
+
         if not self.confirmation_action_origin.startswith(('http://', 'https://')):
             raise ValueError('Confirmation action origin must be an HTTP URL')
 
@@ -122,6 +126,12 @@ class EnvironmentSettings(BaseModel):
 
         self._validate_web_push_configuration()
         return self
+
+    def _validate_closure_notice_seal_key(self) -> None:
+        try:
+            Fernet(self.closure_notice_seal_key.encode('ascii'))
+        except (ValueError, UnicodeEncodeError) as error:
+            raise ValueError('Closure notice seal key is required') from error
 
     def _validate_web_push_configuration(self) -> None:
         keys = (self.web_push_vapid_private_key, self.web_push_vapid_public_key)
@@ -212,6 +222,9 @@ class EnvironmentSettings(BaseModel):
                     DEFAULT_LOCAL_BFF_SHARED_SECRET,
                 ),
                 'communication_encryption_keys': encryption_keys,
+                'closure_notice_seal_key': values.get(
+                    'SHIFU_CLOSURE_NOTICE_SEAL_KEY', ''
+                ).strip(),
                 'web_push_vapid_private_key': values.get(
                     'SHIFU_WEB_PUSH_VAPID_PRIVATE_KEY'
                 )

@@ -125,16 +125,19 @@ class ConfirmAccountUseCase:
                 token_repository.update(sibling_token)
             cls._add_cancellation_event(repositories, sibling_token)
 
-        repositories.events.add(
-            AccountActivatedEvent(
-                payload=AccountActivatedPayload(
-                    account_id=account.id,
-                    activated_at=confirmed_at.isoformat(),
+        result = AccountConfirmationResultStatus.AWAITING_GUARDIAN
+        if account.status is AccountStatus.ACTIVE:
+            result = AccountConfirmationResultStatus.ACTIVATED
+            repositories.events.add(
+                AccountActivatedEvent(
+                    payload=AccountActivatedPayload(
+                        account_id=account.id,
+                        activated_at=confirmed_at.isoformat(),
+                    )
                 )
             )
-        )
         return AccountConfirmationResult(
-            result=AccountConfirmationResultStatus.ACTIVATED,
+            result=result,
             profile=AccountProfile(
                 account_id=account.id,
                 display_name=account.display_name,

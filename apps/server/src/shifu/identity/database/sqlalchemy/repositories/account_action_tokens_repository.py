@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from shifu.identity.core.domain.entities import AccountActionToken
@@ -41,6 +42,61 @@ class SqlalchemyAccountActionTokensRepository:
             .order_by(AccountActionTokenModel.issued_at.desc())
             .limit(1)
         )
+
+    def find_account_id_by_hash_and_type(
+        self, token_hash: str, token_type: AccountActionTokenType
+    ) -> str | None:
+        return self._session.scalar(
+            select(AccountActionTokenModel.account_id).where(
+                AccountActionTokenModel.token_hash == token_hash,
+                AccountActionTokenModel.type == token_type.value,
+            )
+        )
+
+    def find_email_confirmation_account_id_by_pending_handle_hash(
+        self, pending_handle_hash: str
+    ) -> str | None:
+        return self._session.scalar(
+            select(AccountActionTokenModel.account_id)
+            .where(
+                AccountActionTokenModel.pending_handle_hash == pending_handle_hash,
+                AccountActionTokenModel.type
+                == AccountActionTokenType.EMAIL_CONFIRMATION.value,
+            )
+            .order_by(AccountActionTokenModel.issued_at.desc())
+            .limit(1)
+        )
+
+    def count_issued_since(
+        self,
+        account_id: str,
+        token_type: AccountActionTokenType,
+        since: datetime,
+    ) -> int:
+        count = self._session.scalar(
+            select(func.count())
+            .select_from(AccountActionTokenModel)
+            .where(
+                AccountActionTokenModel.account_id == account_id,
+                AccountActionTokenModel.type == token_type.value,
+                AccountActionTokenModel.issued_at > since,
+            )
+        )
+        return count or 0
+
+    def remove_by_account_id_and_type(
+        self, account_id: str, token_type: AccountActionTokenType
+    ) -> int:
+        result = cast(
+            'CursorResult[Any]',
+            self._session.execute(
+                delete(AccountActionTokenModel).where(
+                    AccountActionTokenModel.account_id == account_id,
+                    AccountActionTokenModel.type == token_type.value,
+                )
+            ),
+        )
+        return result.rowcount or 0
 
     def find_by_hash(self, token_hash: str) -> AccountActionToken | None:
         model = self._session.scalar(

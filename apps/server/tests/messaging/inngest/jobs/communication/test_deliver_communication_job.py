@@ -3,23 +3,44 @@
 import json
 import re
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 import pytest
-from shifu.communication.core.domain.enums import CommunicationType
+from shifu.communication.core.domain.enums import (
+    CommunicationChannel,
+    CommunicationType,
+)
 from shifu.communication.core.domain.events import (
     CommunicationQueuedEvent,
     CommunicationQueuedPayload,
 )
+from shifu.communication.core.domain.structures import (
+    CommunicationRequest,
+    MessageTemplateValues,
+)
+from shifu.communication.core.use_cases import QueueCommunicationUseCase
+from shifu.communication.database.sqlalchemy import SqlalchemyCommunicationDatabase
 from shifu.communication.database.sqlalchemy.models import (
     CommunicationModel,
     DeliveryAttemptModel,
 )
+from shifu.communication.providers.email import FernetSecretEnvelopeProvider
 from shifu.fakers.shared.id_provider_faker import IdProviderFaker
-from sqlalchemy import select
+from shifu.identity.database.sqlalchemy.identity_database import (
+    SqlalchemyIdentityDatabase,
+)
+from shifu.identity.database.sqlalchemy.models import AccountModel
+from shifu.identity.providers.account_activity.sqlalchemy_account_activity_provider import (
+    SqlalchemyAccountActivityProvider,
+)
+from shifu.shared.constants import EnvironmentSettings
+from shifu.shared.providers.system_clock_provider import SystemClockProvider
+from shifu.shared.providers.system_identifier_provider import SystemIdentifierProvider
+from sqlalchemy import create_engine, select, update
 from tests.fixtures.telemetry_boundary_fixture import (
     read_job_telemetry,
     telemetry_inngest_app_target,
@@ -38,6 +59,9 @@ def _register_account(fixture: 'InngestFixture') -> None:
             'display_name': 'Delivery learner',
             'email': 'delivery-job@example.com',
             'password': 'Password123!',
+            'age_range': 'adult',
+            'privacy_policy_accepted': True,
+            'privacy_policy_version': '1.1',
         }
     ).encode()
     request = Request(  # noqa: S310 - local FastAPI fixture URL
@@ -114,7 +138,216 @@ def _assert_password_recovery_email(
     assert html_body.count('Redefinir minha senha') == 1
 
 
+def _set_account_status(fixture: 'InngestFixture', status: str) -> str:
+    """Put the registered account in a state the Identity journey would reach."""
+
+    with fixture.inspection_session() as session:
+        account_id = session.scalar(
+            select(AccountModel.id).where(
+                AccountModel.email == 'delivery-job@example.com'
+            )
+        )
+        assert account_id is not None
+        session.execute(
+            update(AccountModel)
+            .where(AccountModel.id == account_id)
+            .values(status=status, confirmed_at=datetime.now(UTC))
+        )
+        session.commit()
+    return account_id
+
+
+def _queue_communication(
+    fixture: 'InngestFixture',
+    request: CommunicationRequest,
+) -> None:
+    """Persist the request and its outbox event for the running application."""
+
+    engine = create_engine(fixture.database_url, pool_pre_ping=True)
+    try:
+        QueueCommunicationUseCase(
+            communication_database=SqlalchemyCommunicationDatabase(engine),
+            id_provider=SystemIdentifierProvider(),
+            clock_provider=SystemClockProvider(),
+            secret_envelope_provider=FernetSecretEnvelopeProvider(
+                EnvironmentSettings.from_environment().communication_encryption_keys
+            ),
+            account_activity_provider=SqlalchemyAccountActivityProvider(
+                SqlalchemyIdentityDatabase(engine),
+                engine,
+            ),
+        ).execute(request)
+    finally:
+        engine.dispose()
+
+
+def _receive_single_email(
+    fixture: 'InngestFixture',
+    *,
+    recipient: str,
+    subject: str,
+) -> str:
+    """Return the HTML of the only delivered message and empty the mailbox."""
+
+    messages = fixture.wait_for_mail()
+    assert len(messages) == 1
+    message_id = messages[0].get('ID')
+    assert isinstance(message_id, str)
+    with urlopen(  # noqa: S310 - local Mailpit fixture URL
+        f'{fixture.mailpit_url}/api/v1/message/{quote(message_id, safe="")}',
+        timeout=10,
+    ) as response:
+        raw_message: object = json.load(response)
+    assert isinstance(raw_message, dict)
+    message = cast('dict[str, object]', raw_message)
+    raw_recipients = message.get('To')
+    assert isinstance(raw_recipients, list)
+    recipients = cast('list[object]', raw_recipients)
+    assert len(recipients) == 1
+    assert cast('dict[str, object]', recipients[0]).get('Address') == recipient
+    assert message.get('Subject') == subject
+    html_body = message.get('HTML')
+    assert isinstance(html_body, str)
+    assert 'lang="pt-BR"' in html_body
+    assert '{{' not in html_body
+    fixture.clear_mailpit()
+    return html_body
+
+
+def _wait_until_sent(fixture: 'InngestFixture', communication_id: str) -> None:
+    fixture.wait_for_database(
+        lambda session: (
+            session.scalar(
+                select(CommunicationModel.status).where(
+                    CommunicationModel.id == communication_id
+                )
+            )
+            == 'sent'
+        )
+    )
+
+
 class TestDeliverCommunicationJob:
+    def test_registered_job_delivers_guardian_messages_and_discards_the_notice(
+        self,
+        inngest_fixture: 'InngestFixture',
+    ) -> None:
+        _register_account(inngest_fixture)
+        inngest_fixture.wait_for_mail()
+        inngest_fixture.clear_mailpit()
+        identifiers = IdProviderFaker()
+        request_id = identifiers.generate()
+        confirmation_id = identifiers.generate()
+        notice_id = identifiers.generate()
+        assert len({request_id, confirmation_id, notice_id}) == 3
+        expires_at = datetime.now(UTC) + timedelta(days=7)
+        authorization_url = (
+            'http://localhost:7000/guardian-consent?token=authorization-secret'
+        )
+        revocation_url = (
+            'http://localhost:7000/guardian-consent/revoke?token=revocation-secret'
+        )
+
+        account_id = _set_account_status(inngest_fixture, 'awaiting-guardian')
+        _queue_communication(
+            inngest_fixture,
+            CommunicationRequest(
+                communication_id=request_id,
+                identity_action_token_id=identifiers.generate(),
+                account_id=account_id,
+                type=CommunicationType.GUARDIAN_AUTHORIZATION_REQUEST,
+                channel=CommunicationChannel.EMAIL,
+                recipient_email='guardian@example.com',
+                recipient_name=None,
+                message_values=MessageTemplateValues(
+                    display_name='Delivery learner',
+                    action_url=authorization_url,
+                    expires_at=expires_at,
+                ),
+                idempotency_key=request_id,
+                expires_at=expires_at,
+            ),
+        )
+        request_html = _receive_single_email(
+            inngest_fixture,
+            recipient='guardian@example.com',
+            subject='Pedido de autorização para usar o Shifu',
+        )
+        _wait_until_sent(inngest_fixture, request_id)
+
+        assert f'href="{authorization_url}"' in request_html
+        assert 'Delivery learner' in request_html
+        assert 'Responder ao pedido' in request_html
+
+        _set_account_status(inngest_fixture, 'active')
+        _queue_communication(
+            inngest_fixture,
+            CommunicationRequest(
+                communication_id=confirmation_id,
+                identity_action_token_id=None,
+                account_id=account_id,
+                type=CommunicationType.GUARDIAN_AUTHORIZATION_CONFIRMATION,
+                channel=CommunicationChannel.EMAIL,
+                recipient_email='guardian@example.com',
+                recipient_name=None,
+                message_values=MessageTemplateValues(
+                    display_name='Delivery learner',
+                    action_url=revocation_url,
+                ),
+                idempotency_key=confirmation_id,
+            ),
+        )
+        confirmation_html = _receive_single_email(
+            inngest_fixture,
+            recipient='guardian@example.com',
+            subject='Autorização registrada no Shifu',
+        )
+        _wait_until_sent(inngest_fixture, confirmation_id)
+
+        assert f'href="{revocation_url}"' in confirmation_html
+        assert 'Delivery learner' in confirmation_html
+        assert 'Revogar autorização' in confirmation_html
+
+        _queue_communication(
+            inngest_fixture,
+            CommunicationRequest(
+                communication_id=notice_id,
+                identity_action_token_id=None,
+                account_id=None,
+                type=CommunicationType.ACCOUNT_CLOSURE_NOTICE,
+                channel=CommunicationChannel.EMAIL,
+                recipient_email='delivery-job@example.com',
+                recipient_name=None,
+                message_values=MessageTemplateValues(display_name='Delivery learner'),
+                idempotency_key=f'account-closure-notice:{identifiers.generate()}',
+                expires_at=datetime.now(UTC) + timedelta(hours=24),
+            ),
+        )
+        notice_html = _receive_single_email(
+            inngest_fixture,
+            recipient='delivery-job@example.com',
+            subject='Sua conta no Shifu foi encerrada',
+        )
+        inngest_fixture.wait_for_database(
+            lambda session: session.get(CommunicationModel, notice_id) is None
+        )
+
+        assert 'Delivery learner' in notice_html
+        assert 'o responsável não permitiu ou retirou' in ' '.join(notice_html.split())
+        assert 'href=' not in notice_html
+        with inngest_fixture.inspection_session() as session:
+            assert (
+                session.scalars(
+                    select(DeliveryAttemptModel).where(
+                        DeliveryAttemptModel.communication_id == notice_id
+                    )
+                ).all()
+                == []
+            )
+        output = ''.join(inngest_fixture.output)
+        assert 'authorization-secret' not in output
+        assert 'revocation-secret' not in output
+
     def test_registered_id_only_event_delivers_once_after_duplicate_delivery(
         self,
         inngest_fixture: 'InngestFixture',

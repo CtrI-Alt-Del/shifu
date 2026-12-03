@@ -8,6 +8,17 @@ from shifu.identity.core.domain.entities import Account
 class AccountsRepository(Protocol):
     def find_by_id(self, account_id: str) -> Account | None: ...
 
+    def find_by_id_for_update(self, account_id: str) -> Account | None:
+        """Lock the account row until the caller transaction ends."""
+        ...
+
+    def find_many_awaiting_guardian_created_before(
+        self,
+        created_before: datetime,
+        *,
+        limit: int,
+    ) -> list[Account]: ...
+
     def find_many_active_by_ids(self, account_ids: Sequence[str]) -> list[Account]:
         """Return only ``active`` accounts among the given IDs, in one query."""
         ...

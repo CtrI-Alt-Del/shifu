@@ -7,6 +7,7 @@ from shifu.identity.core.domain.entities import AccountActionToken
 from shifu.identity.core.domain.enums import (
     AccountActionTokenStatus,
     AccountActionTokenType,
+    AccountAgeRange,
     AccountConfirmationResultStatus,
     AccountStatus,
 )
@@ -205,3 +206,62 @@ class TestConfirmAccountUseCase:
         assert result.result is AccountConfirmationResultStatus.INVALID
         self.repositories.accounts.find_by_id.assert_not_called()
         self.repositories.events.add.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ('age_range', 'status', 'result', 'activations'),
+        [
+            (
+                AccountAgeRange.TEEN,
+                AccountStatus.AWAITING_GUARDIAN,
+                AccountConfirmationResultStatus.AWAITING_GUARDIAN,
+                0,
+            ),
+            (
+                AccountAgeRange.ADULT,
+                AccountStatus.ACTIVE,
+                AccountConfirmationResultStatus.ACTIVATED,
+                1,
+            ),
+            (None, AccountStatus.ACTIVE, AccountConfirmationResultStatus.ACTIVATED, 1),
+        ],
+    )
+    def test_should_activate_only_accounts_that_need_no_guardian(
+        self,
+        age_range: AccountAgeRange | None,
+        status: AccountStatus,
+        result: AccountConfirmationResultStatus,
+        activations: int,
+    ) -> None:
+        account = AccountFaker.fake(
+            status=AccountStatus.PENDING_CONFIRMATION,
+            access_version=1,
+            age_range=age_range,
+        )
+        token = AccountActionToken(
+            id='01JCONFIRM00000000000000001',
+            account_id=account.id,
+            type=AccountActionTokenType.EMAIL_CONFIRMATION,
+            status=AccountActionTokenStatus.PENDING,
+            token_hash='token-hash',  # noqa: S106
+            issued_at=self.now - timedelta(hours=1),
+            expires_at=self.now + timedelta(hours=23),
+            updated_at=self.now - timedelta(hours=1),
+        )
+        self.repositories.account_action_tokens.find_by_hash.return_value = token
+        self.repositories.account_action_tokens.find_many_by_account_id_and_type.return_value = [
+            token
+        ]
+        self.repositories.accounts.find_by_id.return_value = account
+
+        confirmation = self.subject.execute('raw-confirmation-token')
+
+        assert confirmation.result is result
+        assert confirmation.profile is not None
+        assert confirmation.profile.status is status
+        assert confirmation.access_version == 2
+        assert account.accepts_access('session', 2) is (status is AccountStatus.ACTIVE)
+        events = [call.args[0] for call in self.repositories.events.add.call_args_list]
+        assert (
+            len([e for e in events if isinstance(e, AccountActivatedEvent)])
+            == activations
+        )

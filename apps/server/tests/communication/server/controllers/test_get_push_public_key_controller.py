@@ -131,6 +131,9 @@ class TestPushConfigurationProof:
             'SHIFU_COMMUNICATION_ENCRYPTION_KEYS': (
                 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
             ),
+            'SHIFU_CLOSURE_NOTICE_SEAL_KEY': (
+                'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+            ),
             'SHIFU_EMAIL_PROVIDER': 'resend',
             'SHIFU_RESEND_API_KEY': 're_test_key',
             'SHIFU_RESEND_FROM': 'Shifu <no-reply@shifu.local>',

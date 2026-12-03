@@ -5,7 +5,10 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from shifu.communication.core.domain.entities import Communication
-from shifu.communication.core.domain.enums import CommunicationStatus
+from shifu.communication.core.domain.enums import (
+    CommunicationStatus,
+    CommunicationType,
+)
 from shifu.communication.database.sqlalchemy.mappers import CommunicationMapper
 from shifu.communication.database.sqlalchemy.models import CommunicationModel
 
@@ -38,6 +41,25 @@ class SqlalchemyCommunicationsRepository:
                 select(CommunicationModel.id).where(
                     CommunicationModel.account_id == account_id
                 )
+            ).all()
+        )
+
+    def find_ids_by_type_expiring_before(
+        self,
+        type: CommunicationType,
+        before: datetime,
+        limit: int,
+    ) -> set[str]:
+        return set(
+            self._session.scalars(
+                select(CommunicationModel.id)
+                .where(
+                    CommunicationModel.type == type.value,
+                    CommunicationModel.expires_at <= before,
+                )
+                .order_by(CommunicationModel.expires_at)
+                .with_for_update()
+                .limit(limit)
             ).all()
         )
 

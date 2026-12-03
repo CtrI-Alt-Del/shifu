@@ -33,7 +33,10 @@ Content-Type: application/json
 {
   "display_name": "Pessoa Aprendente",
   "email": "learner@example.com",
-  "password": "replace-with-local-password"
+  "password": "replace-with-local-password",
+  "age_range": "adult",
+  "privacy_policy_accepted": true,
+  "privacy_policy_version": "1.1"
 }
 
 ### Pending confirmation status (opaque handle placeholder)

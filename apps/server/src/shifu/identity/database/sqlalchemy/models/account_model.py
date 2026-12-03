@@ -20,6 +20,17 @@ class AccountModel(Model):
             "appearance IN ('dark', 'light', 'system')",
             name='ck_identity_accounts_appearance',
         ),
+        CheckConstraint(
+            "age_range IN ('adult', 'teen')",
+            name='ck_identity_accounts_age_range',
+        ),
+        CheckConstraint(
+            '(age_range IS NULL AND privacy_policy_accepted_at IS NULL AND '
+            'privacy_policy_version IS NULL) OR '
+            '(age_range IS NOT NULL AND privacy_policy_accepted_at IS NOT NULL AND '
+            'privacy_policy_version IS NOT NULL)',
+            name='ck_identity_accounts_privacy_acceptance',
+        ),
         Index(
             'uq_identity_accounts_active_email',
             'email',
@@ -55,3 +66,10 @@ class AccountModel(Model):
         DateTime(timezone=True), nullable=True
     )
     deletion_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    age_range: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    privacy_policy_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    privacy_policy_version: Mapped[str | None] = mapped_column(
+        String(16), nullable=True
+    )

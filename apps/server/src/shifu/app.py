@@ -19,6 +19,7 @@ from shifu.communication.providers.account_data_export import (
 from shifu.communication.providers.push import PywebpushPushNotificationProvider
 from shifu.communication.rest.router import CommunicationRouter
 from shifu.composition import (
+    GuardianConsentDeliveryWorkflow,
     MentorContextWithGamificationProvider,
     PasswordRecoveryWorkflow,
     RegistrationConfirmationWorkflow,
@@ -366,6 +367,14 @@ class FastAPIApp:
             account_activity_provider=account_activity_provider,
             action_origin=ENVIRONMENT.confirmation_action_origin,
         )
+        guardian_consent_workflow = GuardianConsentDeliveryWorkflow(
+            communication_database=communication_database,
+            id_provider=id_provider,
+            clock_provider=clock_provider,
+            secret_envelope_provider=secret_envelope_provider,
+            account_activity_provider=account_activity_provider,
+            action_origin=ENVIRONMENT.confirmation_action_origin,
+        )
         message_renderer_provider = build_message_renderer()
         email_delivery_provider = build_email_delivery_provider(
             ENVIRONMENT,
@@ -569,6 +578,7 @@ class FastAPIApp:
                     identity_database=identity_database,
                     clock_provider=clock_provider,
                     telemetry_provider=telemetry,
+                    guardian_consent_delivery_gateway=guardian_consent_workflow,
                 ),
                 lambda inngest, telemetry: IntelligenceInngestMessaging.register_jobs(
                     inngest,
@@ -690,6 +700,7 @@ class FastAPIApp:
         }
         app.state.communication_database = communication_database
         app.state.confirmation_delivery_gateway = confirmation_workflow
+        app.state.guardian_consent_delivery_gateway = guardian_consent_workflow
         app.state.password_recovery_delivery_gateway = password_recovery_workflow
         app.state.communication_message_renderer_provider = message_renderer_provider
         app.state.communication_secret_envelope_provider = secret_envelope_provider

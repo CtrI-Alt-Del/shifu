@@ -2,9 +2,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+from datetime import timedelta
+
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
+from sqlalchemy.orm import Session
 from shifu.app import FastAPIApp
 from shifu.communication.database.sqlalchemy import SqlalchemyCommunicationDatabase
+from shifu.communication.database.sqlalchemy.models import CommunicationModel
 from shifu.identity.core.domain.enums import (
     AccountActionTokenDeliveryStatus,
     ConfirmationDeliveryQueueStatus,
@@ -14,12 +20,19 @@ from shifu.identity.core.interfaces import (
     ConfirmationDeliveryResult,
 )
 from shifu.identity.database.sqlalchemy import SqlalchemyIdentityDatabase
+from shifu.identity.database.sqlalchemy.models import (
+    AccountActionTokenModel,
+    AccountModel,
+)
+from shifu.identity.core.use_cases import ExpireUnconfirmedAccountsUseCase
 from shifu.identity.pipes import IdentityPipe
 from shifu.identity.providers.security import PendingConfirmationHandleProvider
 from shifu.shared.constants import ENVIRONMENT
+from shifu.shared.providers.system_clock_provider import SystemClockProvider
 
 if TYPE_CHECKING:
     from httpx import Response
+    from tests.fixtures.guardian_consent_fixture import GuardianJourney
     from tests.fixtures.postgres_fixture import PostgresDatabase
 
 
@@ -48,6 +61,9 @@ class TestRegisterAccountController:
                     'display_name': 'Ada Lovelace',
                     'email': 'ada@example.com',
                     'password': 'correct horse battery staple',
+                    'age_range': 'adult',
+                    'privacy_policy_accepted': True,
+                    'privacy_policy_version': '1.1',
                 },
             ),
         )
@@ -86,6 +102,9 @@ class TestRegisterAccountController:
                     'display_name': 'Ada Lovelace',
                     'email': ' ADA@example.com ',
                     'password': 'correct horse battery staple',
+                    'age_range': 'adult',
+                    'privacy_policy_accepted': True,
+                    'privacy_policy_version': '1.1',
                 },
             ),
         )
@@ -143,6 +162,9 @@ class TestRegisterAccountController:
                         'display_name': 'Grace Hopper',
                         'email': 'grace@example.com',
                         'password': 'correct horse battery staple',
+                        'age_range': 'adult',
+                        'privacy_policy_accepted': True,
+                        'privacy_policy_version': '1.1',
                     },
                 ),
             )
@@ -193,6 +215,9 @@ class TestRegisterAccountController:
             'display_name': 'Grace Hopper',
             'email': 'grace@example.com',
             'password': 'correct horse battery staple',
+            'age_range': 'adult',
+            'privacy_policy_accepted': True,
+            'privacy_policy_version': '1.1',
         }
 
         with TestClient(
@@ -218,3 +243,87 @@ class TestRegisterAccountController:
             'code': 'invalid_input',
             'message': 'Os dados enviados são inválidos.',
         }
+
+    @pytest.mark.parametrize(
+        ('overrides', 'status_code', 'code'),
+        [
+            ({'age_range': 'child'}, 422, 'registration_age_not_allowed'),
+            ({'privacy_policy_version': '1.0'}, 409, 'privacy_policy_outdated'),
+            ({'privacy_policy_accepted': False}, 422, 'invalid_input'),
+            ({'age_range': 'unknown'}, 422, 'invalid_input'),
+            ({'age_range': None}, 422, 'invalid_input'),
+            ({'privacy_policy_accepted': None}, 422, 'invalid_input'),
+            ({'privacy_policy_version': None}, 422, 'invalid_input'),
+            ({'birth_date': '2015-01-01'}, 422, 'invalid_input'),
+        ],
+    )
+    def test_refused_registration_leaves_no_row_anywhere(
+        self,
+        guardian_journey: GuardianJourney,
+        overrides: dict[str, object],
+        status_code: int,
+        code: str,
+    ) -> None:
+        payload: dict[str, object] = {
+            'display_name': 'Ana',
+            'email': 'ana@example.com',
+            'password': 'correct horse battery staple',
+            'age_range': 'teen',
+            'privacy_policy_accepted': True,
+            'privacy_policy_version': '1.1',
+        }
+        payload.update(overrides)
+
+        response = guardian_journey.post(
+            'registrations',
+            **{key: value for key, value in payload.items() if value is not None},
+        )
+
+        assert response.status_code == status_code
+        assert response.json()['code'] == code
+        assert guardian_journey.rows(AccountModel) == []
+        assert guardian_journey.rows(AccountActionTokenModel) == []
+        assert guardian_journey.rows(CommunicationModel) == []
+        assert guardian_journey.event_names() == []
+
+    @pytest.mark.parametrize('age_range', ['adult', 'teen'])
+    def test_accepted_registration_stores_the_range_and_the_acceptance(
+        self, guardian_journey: GuardianJourney, age_range: str
+    ) -> None:
+        guardian_journey.register('ana@example.com', age_range)
+
+        account = guardian_journey.account('ana@example.com')
+        assert account.age_range == age_range
+        assert account.privacy_policy_accepted_at == account.created_at
+        assert account.privacy_policy_version == '1.1'
+
+    def test_email_is_free_again_after_the_guardian_consent_expires(
+        self, guardian_journey: GuardianJourney
+    ) -> None:
+        guardian_journey.awaiting()
+        account_id = guardian_journey.account().id
+        with Session(guardian_journey.engine) as session:
+            session.execute(
+                update(AccountModel).values(
+                    created_at=AccountModel.created_at - timedelta(days=30)
+                )
+            )
+            session.commit()
+        ExpireUnconfirmedAccountsUseCase(
+            guardian_journey.database, SystemClockProvider()
+        ).execute(account_id)
+
+        response = guardian_journey.post(
+            'registrations',
+            display_name='Ana',
+            email='ana@example.com',
+            password='correct horse battery staple',  # noqa: S106
+            age_range='teen',
+            privacy_policy_accepted=True,
+            privacy_policy_version='1.1',
+        )
+
+        assert response.json()['is_decoy'] is False
+        expired = guardian_journey.account_by_id(account_id)
+        assert expired.deletion_reason == 'guardian-consent-expired'
+        assert guardian_journey.consents() == []

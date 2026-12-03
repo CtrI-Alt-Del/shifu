@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 from shifu.identity.core.domain.events import (
@@ -8,6 +8,7 @@ from shifu.identity.core.domain.events import (
     AccountErasureRequestedPayload,
 )
 from shifu.identity.core.interfaces import IdentityDatabase
+from shifu.identity.core.use_cases.account_closure import ClosureNoticeDispatch
 from shifu.shared.core.interfaces import ClockProvider
 
 
@@ -19,12 +20,16 @@ class RequeuePendingAccountErasuresUseCase:
         self,
         identity_database: IdentityDatabase,
         clock_provider: ClockProvider,
+        closure_notice_dispatch: ClosureNoticeDispatch | None = None,
     ) -> None:
         self._identity_database = identity_database
         self._clock_provider = clock_provider
+        self._closure_notice_dispatch = closure_notice_dispatch
 
     def execute(self) -> int:
         now = self._clock_provider.now()
+        # First and on its own: unrelated housekeeping must not delay this deadline.
+        self._erase_notices_near_their_deadline(now)
         with self._identity_database.transaction() as repositories:
             pending = repositories.account_erasures.find_pending(limit=self.BATCH_SIZE)
             for erasure_id in pending:
@@ -70,4 +75,26 @@ class RequeuePendingAccountErasuresUseCase:
                 now - self.RETENTION,
                 limit=self.BATCH_SIZE,
             )
+        self._retry_closure_notices()
         return len(pending)
+
+    def _erase_notices_near_their_deadline(self, now: datetime) -> None:
+        with self._identity_database.transaction() as repositories:
+            repositories.account_erasures.clear_closure_notices_due_until(
+                now + ClosureNoticeDispatch.DEADLINE_MARGIN
+            )
+
+    def _retry_closure_notices(self) -> None:
+        """Queue the notices still owed."""
+        if self._closure_notice_dispatch is None:
+            return
+        with self._identity_database.transaction() as repositories:
+            notices = (
+                repositories.account_erasures.find_many_with_pending_closure_notice(
+                    limit=self.BATCH_SIZE
+                )
+            )
+        for notice in notices:
+            self._closure_notice_dispatch.execute(
+                notice.erasure_id, notice.envelope, notice.due_at
+            )

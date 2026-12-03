@@ -11,6 +11,10 @@ os.environ.setdefault(
     'SHIFU_COMMUNICATION_ENCRYPTION_KEYS',
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
 )
+os.environ.setdefault(
+    'SHIFU_CLOSURE_NOTICE_SEAL_KEY',
+    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+)
 
 # The quota values the use-case expectations rely on; assigned, not defaulted, so a
 # developer's .env.local or shell cannot change test results.
@@ -31,6 +35,7 @@ if TYPE_CHECKING:
 pytest_plugins = (
     'tests.fixtures.postgres_fixture',
     'tests.fixtures.account_security_fixture',
+    'tests.fixtures.guardian_consent_fixture',
     'tests.fixtures.inngest_fixture',
     'tests.fixtures.intelligence_fixture',
     'tests.fixtures.learning_fixture',

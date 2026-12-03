@@ -16,3 +16,6 @@ from .deliver_streak_reminder_job import (
 from .purge_push_data_on_account_deleted_job import (
     PurgePushDataOnAccountDeletedJob as PurgePushDataOnAccountDeletedJob,
 )
+from .purge_expired_closure_notices_job import (
+    PurgeExpiredClosureNoticesJob as PurgeExpiredClosureNoticesJob,
+)

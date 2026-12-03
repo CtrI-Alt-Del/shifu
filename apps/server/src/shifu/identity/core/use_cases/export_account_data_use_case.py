@@ -27,6 +27,7 @@ class ExportAccountDataUseCase:
         workbook: AccountDataWorkbookProvider,
         clock: ClockProvider,
     ) -> None:
+        self._identity_database = identity_database
         self._get_profile = GetAccountProfileUseCase(identity_database)
         self._providers = providers
         self._workbook = workbook
@@ -48,8 +49,33 @@ class ExportAccountDataUseCase:
                 'confirmed_at': (
                     profile.confirmed_at.isoformat() if profile.confirmed_at else None
                 ),
+                **self._age_and_consent(profile.account_id),
             },
         }
         for section, provider in self._providers.items():
             document[section] = provider.export(profile.account_id)
         return self._workbook.render(document)
+
+    def _age_and_consent(self, account_id: str) -> dict[str, str | None]:
+        """RP-13 and RP-14 records; the guardian e-mail is never part of them."""
+        with self._identity_database.transaction() as repositories:
+            account = repositories.accounts.find_by_id(account_id)
+            consent = repositories.guardian_consents.find_by_account_id(account_id)
+        age_range = account.age_range if account else None
+        accepted_at = account.privacy_policy_accepted_at if account else None
+        authorized_at = consent.authorized_at if consent else None
+        return {
+            'age_range': age_range.value if age_range else None,
+            'privacy_policy_accepted_at': (
+                accepted_at.isoformat() if accepted_at else None
+            ),
+            'privacy_policy_version': (
+                account.privacy_policy_version if account else None
+            ),
+            'guardian_authorized_at': (
+                authorized_at.isoformat() if authorized_at else None
+            ),
+            'guardian_consent_policy_version': (
+                consent.policy_version if consent else None
+            ),
+        }

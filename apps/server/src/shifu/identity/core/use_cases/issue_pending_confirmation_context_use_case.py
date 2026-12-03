@@ -38,11 +38,15 @@ class IssuePendingConfirmationContextUseCase:
                 account_id,
                 AccountActionTokenType.EMAIL_CONFIRMATION,
             )
+            required_token_status = {
+                AccountStatus.PENDING_CONFIRMATION: AccountActionTokenStatus.PENDING,
+                AccountStatus.AWAITING_GUARDIAN: AccountActionTokenStatus.USED,
+            }
             if (
                 account is None
-                or account.status is not AccountStatus.PENDING_CONFIRMATION
                 or confirmation_token is None
-                or confirmation_token.status is not AccountActionTokenStatus.PENDING
+                or required_token_status.get(account.status)
+                is not confirmation_token.status
             ):
                 raise ServiceUnavailableError
 

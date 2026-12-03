@@ -272,8 +272,13 @@ class SqlalchemyAccountActivityProvider:
         if account is None or (
             account.status is not AccountStatus.ACTIVE
             and not (
+                # Account e-mail also reaches accounts not yet admitted.
                 allow_pending_confirmation
-                and account.status is AccountStatus.PENDING_CONFIRMATION
+                and account.status
+                in {
+                    AccountStatus.PENDING_CONFIRMATION,
+                    AccountStatus.AWAITING_GUARDIAN,
+                }
             )
         ):
             raise AccountNotActiveError

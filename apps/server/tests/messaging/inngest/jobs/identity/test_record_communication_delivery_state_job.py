@@ -28,6 +28,9 @@ def _register_account(fixture: 'InngestFixture') -> None:
             'display_name': 'Delivery-state learner',
             'email': 'delivery-state-job@example.com',
             'password': 'Password123!',
+            'age_range': 'adult',
+            'privacy_policy_accepted': True,
+            'privacy_policy_version': '1.1',
         }
     ).encode()
     request = Request(  # noqa: S310 - local FastAPI fixture URL

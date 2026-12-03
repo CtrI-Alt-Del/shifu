@@ -12,7 +12,10 @@ from shifu.identity.core.interfaces import (
 )
 from shifu.identity.core.interfaces import (
     ActionTokenProvider,
+    ClosureNoticeSealProvider,
     ConfirmationDeliveryGateway,
+    GuardianConfirmationSealProvider,
+    GuardianConsentDeliveryGateway,
     PasswordRecoveryDeliveryGateway,
 )
 from shifu.identity.providers.auth.password_hashing.argon2id_hash_provider import (
@@ -21,7 +24,11 @@ from shifu.identity.providers.auth.password_hashing.argon2id_hash_provider impor
 from shifu.identity.providers.account_data_export import (
     OpenpyxlAccountDataWorkbookProvider,
 )
-from shifu.identity.providers.security import PendingConfirmationHandleProvider
+from shifu.identity.providers.security import (
+    FernetClosureNoticeSealProvider,
+    FernetGuardianConfirmationSealProvider,
+    PendingConfirmationHandleProvider,
+)
 from shifu.shared.constants import ENVIRONMENT
 from shifu.shared.core.domain.errors import AuthorizationError
 from shifu.shared.core.domain.structures import AuthenticatedUser
@@ -83,6 +90,25 @@ class IdentityPipe:
         return cast(
             'PasswordRecoveryDeliveryGateway',
             request.app.state.password_recovery_delivery_gateway,
+        )
+
+    @staticmethod
+    def get_guardian_consent_delivery_gateway(
+        request: Request,
+    ) -> GuardianConsentDeliveryGateway:
+        return cast(
+            'GuardianConsentDeliveryGateway',
+            request.app.state.guardian_consent_delivery_gateway,
+        )
+
+    @staticmethod
+    def get_closure_notice_seal_provider() -> ClosureNoticeSealProvider:
+        return FernetClosureNoticeSealProvider(ENVIRONMENT.closure_notice_seal_key)
+
+    @staticmethod
+    def get_guardian_confirmation_seal_provider() -> GuardianConfirmationSealProvider:
+        return FernetGuardianConfirmationSealProvider(
+            ENVIRONMENT.closure_notice_seal_key
         )
 
     @staticmethod

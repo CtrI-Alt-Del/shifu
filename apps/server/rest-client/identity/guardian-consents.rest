@@ -1,0 +1,73 @@
+@baseUrl = http://localhost:7777
+# Read the secret from the local environment; never commit a real value.
+@bffSharedSecret = {{$processEnv SHIFU_BFF_SHARED_SECRET}}
+@pendingHandle = replace-with-43-character-pending-handle-000
+@authorizationToken = replace-with-43-character-authorization-00
+@revocationToken = replace-with-43-character-revocation-00000
+
+### Guardian consent status
+POST {{baseUrl}}/identity/guardian-consents/status
+X-Shifu-BFF-Secret: {{bffSharedSecret}}
+Content-Type: application/json
+
+{
+  "pending_handle": "{{pendingHandle}}"
+}
+
+### Request or resend the guardian authorization
+POST {{baseUrl}}/identity/guardian-consents/requests
+X-Shifu-BFF-Secret: {{bffSharedSecret}}
+Content-Type: application/json
+
+{
+  "pending_handle": "{{pendingHandle}}",
+  "guardian_email": "guardian@example.com"
+}
+
+### Resolve the authorization link
+POST {{baseUrl}}/identity/guardian-consents/authorization-links/resolve
+X-Shifu-BFF-Secret: {{bffSharedSecret}}
+Content-Type: application/json
+
+{
+  "token": "{{authorizationToken}}"
+}
+
+### Authorize
+POST {{baseUrl}}/identity/guardian-consents/authorizations
+X-Shifu-BFF-Secret: {{bffSharedSecret}}
+Content-Type: application/json
+
+{
+  "token": "{{authorizationToken}}",
+  "declares_legal_guardian_adult": true
+}
+
+### Refuse
+POST {{baseUrl}}/identity/guardian-consents/refusals
+X-Shifu-BFF-Secret: {{bffSharedSecret}}
+Content-Type: application/json
+
+{
+  "token": "{{authorizationToken}}",
+  "confirmed": true
+}
+
+### Resolve the revocation link
+POST {{baseUrl}}/identity/guardian-consents/revocation-links/resolve
+X-Shifu-BFF-Secret: {{bffSharedSecret}}
+Content-Type: application/json
+
+{
+  "token": "{{revocationToken}}"
+}
+
+### Revoke
+POST {{baseUrl}}/identity/guardian-consents/revocations
+X-Shifu-BFF-Secret: {{bffSharedSecret}}
+Content-Type: application/json
+
+{
+  "token": "{{revocationToken}}",
+  "confirmed": true
+}

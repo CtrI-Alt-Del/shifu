@@ -11,12 +11,16 @@ from shifu.communication.core.domain.errors import (
     PushUnavailableError,
 )
 from shifu.identity.core.domain.errors import (
+    GuardianConsentNotAllowedError,
+    GuardianEmailMatchesAccountError,
     InvalidAppearanceError,
     InvalidCredentialsError,
     InvalidCurrentPasswordError,
     InvalidDisplayNameError,
     InvalidTimeZoneError,
     InvalidPasswordError,
+    PrivacyPolicyOutdatedError,
+    RegistrationAgeNotAllowedError,
 )
 from shifu.shared.core.domain.errors import (
     AppError,
@@ -37,6 +41,24 @@ class AppErrorHandler:
     _ACCOUNT_PATHS: ClassVar[frozenset[str]] = frozenset(
         {'/identity/accounts/me', '/identity/accounts/me/password'}
     )
+    _GUARDIAN_CONSENT_ERRORS: ClassVar[dict[type[AppError], tuple[int, str]]] = {
+        RegistrationAgeNotAllowedError: (
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            'registration_age_not_allowed',
+        ),
+        PrivacyPolicyOutdatedError: (
+            status.HTTP_409_CONFLICT,
+            'privacy_policy_outdated',
+        ),
+        GuardianEmailMatchesAccountError: (
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            'guardian_email_matches_account',
+        ),
+        GuardianConsentNotAllowedError: (
+            status.HTTP_409_CONFLICT,
+            'guardian_consent_not_allowed',
+        ),
+    }
     _IDENTITY_FAILURE_PATHS = frozenset(
         {'/identity/sign-in', '/identity/main-page-entries'}
     )
@@ -46,6 +68,13 @@ class AppErrorHandler:
             '/identity/pending-confirmations/status',
             '/identity/pending-confirmations/resend',
             '/identity/email-confirmations',
+            '/identity/guardian-consents/status',
+            '/identity/guardian-consents/requests',
+            '/identity/guardian-consents/authorization-links/resolve',
+            '/identity/guardian-consents/authorizations',
+            '/identity/guardian-consents/refusals',
+            '/identity/guardian-consents/revocation-links/resolve',
+            '/identity/guardian-consents/revocations',
         }
     )
 
@@ -188,6 +217,18 @@ class AppErrorHandler:
                 if validation is not None
                 else 'Os dados enviados são inválidos.'
             ),
+        )
+
+    @staticmethod
+    async def handle_guardian_consent_error(
+        _request: Request, error: Exception
+    ) -> JSONResponse:
+        app_error = cast('AppError', error)
+        status_code, code = AppErrorHandler._GUARDIAN_CONSENT_ERRORS[type(app_error)]
+        return AppErrorHandler._build_response(
+            status_code=status_code,
+            code=code,
+            message=app_error.message,
         )
 
     @staticmethod
@@ -421,6 +462,11 @@ class AppErrorHandler:
             InvalidPushSubscriptionError,
             AppErrorHandler.handle_invalid_push_subscription_error,
         )
+        for error_type in AppErrorHandler._GUARDIAN_CONSENT_ERRORS:
+            app.add_exception_handler(
+                error_type,
+                AppErrorHandler.handle_guardian_consent_error,
+            )
         app.add_exception_handler(
             ConflictError,
             AppErrorHandler.handle_conflict_error,

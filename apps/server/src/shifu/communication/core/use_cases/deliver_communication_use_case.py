@@ -30,6 +30,9 @@ from shifu.shared.core.interfaces import (
 from shifu.communication.core.interfaces.communication_database import (
     CommunicationDatabaseRepositories,
 )
+from shifu.communication.core.use_cases.purge_expired_closure_notices_use_case import (
+    PurgeExpiredClosureNoticesUseCase,
+)
 
 
 class DeliverCommunicationUseCase:
@@ -41,6 +44,19 @@ class DeliverCommunicationUseCase:
         timedelta(minutes=5),
         timedelta(minutes=15),
         timedelta(minutes=60),
+    )
+    _TYPES_WITHOUT_ACCOUNT: ClassVar[frozenset[CommunicationType]] = frozenset(
+        {
+            CommunicationType.ACCOUNT_ERASURE_ALERT,
+            CommunicationType.ACCOUNT_CLOSURE_NOTICE,
+        }
+    )
+    _TYPES_WITHOUT_ACTION_TOKEN: ClassVar[frozenset[CommunicationType]] = frozenset(
+        {
+            CommunicationType.ACCOUNT_ERASURE_ALERT,
+            CommunicationType.ACCOUNT_CLOSURE_NOTICE,
+            CommunicationType.GUARDIAN_AUTHORIZATION_CONFIRMATION,
+        }
     )
 
     def __init__(
@@ -184,11 +200,7 @@ class DeliverCommunicationUseCase:
                 or communication.status is not CommunicationStatus.PROCESSING
             ):
                 return None
-            if (
-                communication.identity_action_token_id is None
-                and communication.type is not CommunicationType.ACCOUNT_ERASURE_ALERT
-            ):
-                raise InvalidCommunicationError
+            self._ensure_action_token_correlation(communication)
             attempt_number = communication.attempt_count
             attempt = repositories.delivery_attempts.find_by_communication_id_and_attempt_number(
                 communication.id,
@@ -261,10 +273,10 @@ class DeliverCommunicationUseCase:
                 and attempted_at >= communication.expires_at
             ):
                 communication.reject(attempted_at, 'action_expired')
-                repositories.communications.update(communication)
-                self._record_identity_state_change(
+                self._persist_settlement(
                     repositories,
                     communication,
+                    None,
                     CommunicationDeliveryState.EXPIRED,
                 )
                 return None
@@ -302,8 +314,9 @@ class DeliverCommunicationUseCase:
             repositories.communications.update(communication)
             return message, attempt_number, communication.expires_at
 
-    @staticmethod
+    @classmethod
     def _can_prepare_attempt(
+        cls,
         communication: Communication,
         expected_account_id: str | None,
     ) -> bool:
@@ -312,16 +325,21 @@ class DeliverCommunicationUseCase:
             or communication.status is not CommunicationStatus.PENDING
         ):
             return False
-        if expected_account_id is None and (
-            communication.type is not CommunicationType.ACCOUNT_ERASURE_ALERT
+        if (
+            expected_account_id is None
+            and communication.type not in cls._TYPES_WITHOUT_ACCOUNT
         ):
             raise InvalidCommunicationError
+        cls._ensure_action_token_correlation(communication)
+        return True
+
+    @classmethod
+    def _ensure_action_token_correlation(cls, communication: Communication) -> None:
         if (
             communication.identity_action_token_id is None
-            and communication.type is not CommunicationType.ACCOUNT_ERASURE_ALERT
+            and communication.type not in cls._TYPES_WITHOUT_ACTION_TOKEN
         ):
             raise InvalidCommunicationError
-        return True
 
     def _expire_prepared_attempt(
         self,
@@ -339,22 +357,16 @@ class DeliverCommunicationUseCase:
                 communication.id,
                 attempt_number,
             )
-            identity_action_token_id = communication.identity_action_token_id
-            if (
-                identity_action_token_id is None
-                and communication.type is not CommunicationType.ACCOUNT_ERASURE_ALERT
-            ):
-                raise InvalidCommunicationError
+            self._ensure_action_token_correlation(communication)
 
             expired_at = self._clock_provider.now()
             if attempt is not None:
                 attempt.fail(expired_at, 'action_expired')
-                repositories.delivery_attempts.update(attempt)
             communication.reject(expired_at, 'action_expired')
-            repositories.communications.update(communication)
-            self._record_identity_state_change(
+            self._persist_settlement(
                 repositories,
                 communication,
+                attempt,
                 CommunicationDeliveryState.EXPIRED,
             )
             return communication
@@ -399,12 +411,7 @@ class DeliverCommunicationUseCase:
             if attempt is None:
                 return communication
 
-            identity_action_token_id = communication.identity_action_token_id
-            if (
-                identity_action_token_id is None
-                and communication.type is not CommunicationType.ACCOUNT_ERASURE_ALERT
-            ):
-                raise InvalidCommunicationError
+            self._ensure_action_token_correlation(communication)
             settled_at = self._clock_provider.now()
             state: CommunicationDeliveryState
             if outcome.succeeded:
@@ -449,13 +456,7 @@ class DeliverCommunicationUseCase:
                         else CommunicationDeliveryState.PERMANENT_FAILURE
                     )
 
-            repositories.delivery_attempts.update(attempt)
-            repositories.communications.update(communication)
-            self._record_identity_state_change(
-                repositories,
-                communication,
-                state,
-            )
+            self._persist_settlement(repositories, communication, attempt, state)
             return communication
 
     @staticmethod
@@ -485,12 +486,7 @@ class DeliverCommunicationUseCase:
                 communication.id,
                 communication.attempt_count,
             )
-            identity_action_token_id = communication.identity_action_token_id
-            if (
-                identity_action_token_id is None
-                and communication.type is not CommunicationType.ACCOUNT_ERASURE_ALERT
-            ):
-                raise InvalidCommunicationError
+            self._ensure_action_token_correlation(communication)
 
             settled_at = self._clock_provider.now()
             failure_code = 'delivery_outcome_unknown'
@@ -501,27 +497,47 @@ class DeliverCommunicationUseCase:
                 failure_code,
                 retryable=False,
             )
-            if attempt is not None:
-                repositories.delivery_attempts.update(attempt)
-            repositories.communications.update(communication)
-            self._record_identity_state_change(
+            self._persist_settlement(
                 repositories,
                 communication,
+                attempt,
                 CommunicationDeliveryState.PERMANENT_FAILURE,
             )
             return communication
 
-    @staticmethod
+    @classmethod
+    def _persist_settlement(
+        cls,
+        repositories: CommunicationDatabaseRepositories,
+        communication: Communication,
+        attempt: DeliveryAttempt | None,
+        state: CommunicationDeliveryState,
+    ) -> None:
+        # A closure notice keeps no personal data once delivery has ended, so a
+        # terminal notice is deleted instead of updated.
+        if (
+            communication.type is CommunicationType.ACCOUNT_CLOSURE_NOTICE
+            and communication.is_terminal
+        ):
+            PurgeExpiredClosureNoticesUseCase.discard(repositories, {communication.id})
+            return
+
+        if attempt is not None:
+            repositories.delivery_attempts.update(attempt)
+        repositories.communications.update(communication)
+        cls._record_identity_state_change(repositories, communication, state)
+
+    @classmethod
     def _record_identity_state_change(
+        cls,
         repositories: CommunicationDatabaseRepositories,
         communication: Communication,
         state: CommunicationDeliveryState,
     ) -> None:
         identity_action_token_id = communication.identity_action_token_id
         if identity_action_token_id is None:
-            if communication.type is CommunicationType.ACCOUNT_ERASURE_ALERT:
-                return
-            raise InvalidCommunicationError
+            cls._ensure_action_token_correlation(communication)
+            return
         repositories.events.add(
             CommunicationDeliveryStateChangedEvent(
                 payload=CommunicationDeliveryStateChangedPayload(

@@ -85,6 +85,7 @@ TelemetryJob = Literal[
     'communication.purge_push_data_on_account_deleted',
     'communication.cancel_communication',
     'communication.deliver_communication',
+    'communication.purge_expired_closure_notices',
     'communication.purge_data_on_account_erasure',
     'communication.queue_account_erasure_operational_alert',
     'learning.evaluate_choice_activity',

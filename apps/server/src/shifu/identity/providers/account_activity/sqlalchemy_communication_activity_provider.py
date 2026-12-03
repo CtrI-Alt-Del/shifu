@@ -26,6 +26,7 @@ class SqlalchemyCommunicationActivityProvider:
                 if account is None or account.status not in (
                     AccountStatus.ACTIVE,
                     AccountStatus.PENDING_CONFIRMATION,
+                    AccountStatus.AWAITING_GUARDIAN,
                 ):
                     raise AccountNotActiveError
             yield

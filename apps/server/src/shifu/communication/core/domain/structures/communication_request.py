@@ -74,17 +74,57 @@ class CommunicationRequest:
                 )
             ):
                 raise InvalidCommunicationError
-        else:
-            if self.identity_action_token_id is None or self.account_id is None:
+        elif message_type is CommunicationType.GUARDIAN_AUTHORIZATION_REQUEST:
+            if (
+                self.account_id is None
+                or self.recipient_name is not None
+                or self.expires_at is None
+                or self.content is not None
+            ):
                 raise InvalidCommunicationError
-            object.__setattr__(
-                self,
-                'identity_action_token_id',
-                NonEmptyText.create(
-                    self.identity_action_token_id,
-                    error_type=InvalidCommunicationError,
-                ).value,
-            )
+            self._normalize_identity_action_token_id()
+        elif message_type is CommunicationType.GUARDIAN_AUTHORIZATION_CONFIRMATION:
+            if self.account_id is None:
+                raise InvalidCommunicationError
+            self._validate_notification_without_action_token()
+        elif message_type is CommunicationType.ACCOUNT_CLOSURE_NOTICE:
+            self._validate_closure_notice_fields()
+        else:
+            if self.account_id is None:
+                raise InvalidCommunicationError
+            self._normalize_identity_action_token_id()
+
+    def _normalize_identity_action_token_id(self) -> None:
+        if self.identity_action_token_id is None:
+            raise InvalidCommunicationError
+        object.__setattr__(
+            self,
+            'identity_action_token_id',
+            NonEmptyText.create(
+                self.identity_action_token_id,
+                error_type=InvalidCommunicationError,
+            ).value,
+        )
+
+    def _validate_notification_without_action_token(self) -> None:
+        if (
+            self.identity_action_token_id is not None
+            or self.recipient_name is not None
+            or self.expires_at is not None
+            or self.content is not None
+        ):
+            raise InvalidCommunicationError
+
+    def _validate_closure_notice_fields(self) -> None:
+        # The notice outlives its account and must expire at the erasure deadline.
+        if (
+            self.account_id is not None
+            or self.identity_action_token_id is not None
+            or self.recipient_name is not None
+            or self.expires_at is None
+            or self.content is not None
+        ):
+            raise InvalidCommunicationError
 
     def _normalize_recipient(self) -> None:
         object.__setattr__(
@@ -101,19 +141,10 @@ class CommunicationRequest:
         if message_type is CommunicationType.ACCOUNT_ERASURE_ALERT:
             if self.recipient_email != 'shifu.ctrlaltdel@gmail.com':
                 raise InvalidCommunicationError
-        elif self.message_values is not None and not isinstance(
-            self.message_values, MessageTemplateValues
-        ):
-            raise InvalidCommunicationError
-        if isinstance(self.message_values, MessageTemplateValues):
-            if message_type is CommunicationType.ACCOUNT_CONFIRMATION and (
-                self.message_values.display_name is None
-            ):
+        elif self.message_values is not None:
+            if not isinstance(self.message_values, MessageTemplateValues):
                 raise InvalidCommunicationError
-            if message_type is CommunicationType.PASSWORD_RECOVERY and (
-                self.message_values.display_name is not None
-            ):
-                raise InvalidCommunicationError
+            self.message_values.ensure_matches(message_type)
 
     def _normalize_idempotency_key(self) -> None:
         object.__setattr__(
@@ -124,3 +155,10 @@ class CommunicationRequest:
                 error_type=InvalidCommunicationError,
             ).value,
         )
+        if self.type is CommunicationType.ACCOUNT_CLOSURE_NOTICE:
+            self._validate_closure_notice_idempotency_key()
+
+    def _validate_closure_notice_idempotency_key(self) -> None:
+        prefix, separator, erasure_id = self.idempotency_key.partition(':')
+        if prefix != self.type.value or not separator or not erasure_id.strip():
+            raise InvalidCommunicationError

@@ -1,5 +1,6 @@
 from shifu.identity.core.domain.entities import Account
 from shifu.identity.core.domain.enums import (
+    AccountAgeRange,
     AccountAppearance,
     AccountDeletionReason,
     AccountStatus,
@@ -30,6 +31,13 @@ class AccountMapper:
                 if model.deletion_reason is not None
                 else None
             ),
+            age_range=(
+                AccountAgeRange(model.age_range)
+                if model.age_range is not None
+                else None
+            ),
+            privacy_policy_accepted_at=model.privacy_policy_accepted_at,
+            privacy_policy_version=model.privacy_policy_version,
         )
 
     @staticmethod
@@ -54,4 +62,9 @@ class AccountMapper:
                 if account.deletion_reason is not None
                 else None
             ),
+            age_range=(
+                account.age_range.value if account.age_range is not None else None
+            ),
+            privacy_policy_accepted_at=account.privacy_policy_accepted_at,
+            privacy_policy_version=account.privacy_policy_version,
         )

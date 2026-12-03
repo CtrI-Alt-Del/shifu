@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Protocol
 
 from shifu.communication.core.domain.entities import Communication
+from shifu.communication.core.domain.enums import CommunicationType
 
 
 class CommunicationsRepository(Protocol):
@@ -15,6 +16,15 @@ class CommunicationsRepository(Protocol):
 
     def find_ids_by_account_id(self, account_id: str) -> set[str]:
         """Find Communication rows owned by an account."""
+        ...
+
+    def find_ids_by_type_expiring_before(
+        self,
+        type: CommunicationType,
+        before: datetime,
+        limit: int,
+    ) -> set[str]:
+        """Lock and return rows of one type expiring at or before an instant."""
         ...
 
     def remove_many_by_ids(self, communication_ids: set[str]) -> int:
