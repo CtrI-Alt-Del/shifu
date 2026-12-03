@@ -62,6 +62,9 @@ const registerBody = z.object({
   displayName: z.string().min(1),
   email: z.string().min(1),
   password: z.string().min(8),
+  ageRange: z.enum(['adult', 'teen']),
+  privacyPolicyAccepted: z.literal(true),
+  privacyPolicyVersion: z.string().min(1).max(16),
 })
 
 const confirmEmailBody = z.object({ token: z.string().min(1) })
@@ -244,6 +247,9 @@ const BetterAuthProvider = () => {
           window: BETTER_AUTH_OPTIONS.rateLimitWindowSeconds,
           max: BETTER_AUTH_OPTIONS.rateLimitMaxRequests,
         },
+        // Polled by the pending screen for as long as it stays open. The limiter
+        // resets only after a quiet window, so any cap would be reached.
+        '/pending-confirmation': false,
         '/get-session': false,
         '/jwks': false,
         '/pending-confirmation/sign-out': false,
@@ -1229,7 +1235,7 @@ function createIdentityPlugin(
             })
           }
 
-          if (result.result !== 'activated') {
+          if (result.result !== 'activated' && result.result !== 'awaiting-guardian') {
             return context.json({ result: result.result, redirectTo: ROUTES.login })
           }
 
@@ -1242,7 +1248,15 @@ function createIdentityPlugin(
             ))
           if (!hasMatchingPendingContext) {
             await clearPendingContext(context)
-            return context.json({ result: 'activated', redirectTo: ROUTES.login })
+            return context.json({ result: result.result, redirectTo: ROUTES.login })
+          }
+
+          // A teen account stays restricted to the pending flow until a guardian decides.
+          if (result.result === 'awaiting-guardian') {
+            return context.json({
+              result: result.result,
+              redirectTo: ROUTES.pendingConfirmation,
+            })
           }
 
           try {
@@ -1325,7 +1339,10 @@ function createIdentityPlugin(
             })
           }
 
-          if (authentication.access === 'activation-only') {
+          if (
+            authentication.access === 'activation-only' ||
+            authentication.access === 'guardian-pending'
+          ) {
             if (!isPendingHandle(authentication.pending_handle)) {
               throw APIError.from('SERVICE_UNAVAILABLE', {
                 code: 'identity_unavailable',

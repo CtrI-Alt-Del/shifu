@@ -4,6 +4,7 @@ import {
   IdentityDisplayNameFaker,
   IdentityRegistrationDataFaker,
 } from '../../src/core/identity/fakers'
+import { PRIVACY_POLICY_VERSION } from '../../src/ui/identity/constants/privacy-policy'
 
 test.describe('RegisterPage route with mocked transport', () => {
   test('renders the public form without horizontal overflow at a narrow viewport', async ({
@@ -120,13 +121,13 @@ test.describe('RegisterPage route with mocked transport', () => {
       .fill(registration.displayName)
     await page.getByRole('textbox', { name: 'E-mail' }).fill(registration.email)
     await page.getByRole('textbox', { name: 'Senha' }).fill(password)
-    const adultRange = page.getByRole('radio', { name: '18 anos ou mais' })
+    const teenRange = page.getByRole('radio', { name: 'De 12 a 17 anos' })
     const terms = page.getByRole('checkbox', {
       name: 'Li e aceito a Política de privacidade.',
     })
-    await adultRange.locator('..').click()
+    await teenRange.locator('..').click()
     await terms.locator('..').click()
-    await expect(adultRange).toBeChecked()
+    await expect(teenRange).toBeChecked()
     await expect(terms).toBeChecked()
     await page.getByRole('button', { name: 'Criar conta' }).click()
 
@@ -135,6 +136,9 @@ test.describe('RegisterPage route with mocked transport', () => {
       displayName: registration.displayName,
       email: registration.email,
       password,
+      ageRange: 'teen',
+      privacyPolicyAccepted: true,
+      privacyPolicyVersion: PRIVACY_POLICY_VERSION,
     })
   })
 })

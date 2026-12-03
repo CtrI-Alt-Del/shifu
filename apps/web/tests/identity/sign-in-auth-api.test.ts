@@ -1,8 +1,12 @@
-import { createHash } from 'node:crypto'
-
 import { Pool } from 'pg'
 
-import { expect, signInPassword, test } from '../playwright'
+import {
+  declareTeenAccount,
+  expect,
+  seedConfirmationToken,
+  signInPassword,
+  test,
+} from '../playwright'
 import { IdentityEmailFaker } from '../../src/core/identity/fakers'
 
 const DATABASE_URL =
@@ -30,7 +34,7 @@ test.describe('same-origin sign-in auth handler', () => {
     request,
     pendingAccount,
   }) => {
-    await seedPendingConfirmationToken(pendingAccount)
+    await seedConfirmationToken(pendingAccount)
     const response = await request.post('/api/auth/sign-in/identity', {
       data: { email: pendingAccount.email, password: signInPassword },
       headers: { 'x-forwarded-for': pendingAccount.ipAddress },
@@ -48,11 +52,44 @@ test.describe('same-origin sign-in auth handler', () => {
     expect(cookie).not.toContain('better-auth.session_token=')
   })
 
+  test('keeps an account awaiting a guardian in the pending handoff without a session', async ({
+    request,
+    pendingAccount,
+  }) => {
+    await declareTeenAccount(pendingAccount, 'awaiting-guardian')
+    await seedConfirmationToken(pendingAccount, 'used')
+    const response = await request.post('/api/auth/sign-in/identity', {
+      data: { email: pendingAccount.email, password: signInPassword },
+      headers: { 'x-forwarded-for': pendingAccount.ipAddress },
+    })
+
+    expect(response.status()).toBe(200)
+    expect(await response.json()).toEqual({
+      access: 'guardian-pending',
+      redirectTo: '/pending-confirmation',
+    })
+    const cookie = response.headers()['set-cookie']
+    expect(cookie).toMatch(/shifu-pending-flow=[^;]+; Max-Age=900; Path=\//)
+    expect(cookie).not.toContain(pendingAccount.email)
+    expect(cookie).not.toContain(pendingAccount.accountId)
+    expect(cookie).not.toContain('better-auth.session_token=')
+    const pool = new Pool({ connectionString: DATABASE_URL })
+    try {
+      const sessions = await pool.query(
+        'select token from better_auth_sessions where user_id = $1',
+        [pendingAccount.accountId],
+      )
+      expect(sessions.rows).toHaveLength(0)
+    } finally {
+      await pool.end()
+    }
+  })
+
   test('creates a session only after the activating browser presents its matching pending context', async ({
     browser,
     pendingAccount,
   }, testInfo) => {
-    const confirmationToken = await seedPendingConfirmationToken(pendingAccount)
+    const confirmationToken = await seedConfirmationToken(pendingAccount)
     const pendingBrowser = await browser.newContext()
 
     try {
@@ -87,7 +124,7 @@ test.describe('same-origin sign-in auth handler', () => {
     browser,
     pendingAccount,
   }) => {
-    const confirmationToken = await seedPendingConfirmationToken(pendingAccount)
+    const confirmationToken = await seedConfirmationToken(pendingAccount)
     const pendingBrowser = await browser.newContext()
     const otherBrowser = await browser.newContext()
 
@@ -114,6 +151,30 @@ test.describe('same-origin sign-in auth handler', () => {
     } finally {
       await Promise.all([pendingBrowser.close(), otherBrowser.close()])
     }
+  })
+
+  test('trusts the other loopback spelling of the local origin and no other host', async ({
+    activeAccount,
+    request,
+  }, testInfo) => {
+    const base = new URL(testInfo.project.use.baseURL as string)
+    const otherSpelling = base.hostname === 'localhost' ? '127.0.0.1' : 'localhost'
+    const signInFrom = (origin: string) =>
+      request.post('/api/auth/sign-in/identity', {
+        data: { email: activeAccount.email, password: signInPassword },
+        // A cookie makes the handler verify where the request came from.
+        headers: {
+          'x-forwarded-for': activeAccount.ipAddress,
+          cookie: 'shifu-origin-probe=1',
+          origin,
+        },
+      })
+
+    const foreign = await signInFrom('https://shifu.example.com')
+    const loopback = await signInFrom(`${base.protocol}//${otherSpelling}:${base.port}`)
+
+    expect(foreign.status()).toBe(403)
+    expect(loopback.status()).toBe(200)
   })
 
   test('returns the generic rejection contract without a session cookie', async ({
@@ -217,40 +278,3 @@ test.describe('same-origin sign-in auth handler', () => {
     }
   })
 })
-
-async function seedPendingConfirmationToken(account: {
-  accountId: string
-  email: string
-}) {
-  const pool = new Pool({ connectionString: DATABASE_URL })
-  const confirmationToken = `${account.accountId.slice(0, 5)}${'a'.repeat(38)}`
-  const tokenId = `${account.accountId.slice(0, 5)}${'b'.repeat(21)}`
-  const communicationId = `${account.accountId.slice(0, 5)}${'c'.repeat(21)}`
-
-  try {
-    await pool.query(
-      `
-        insert into identity_account_action_tokens (
-          id, account_id, type, status, token_hash, issued_at, expires_at, updated_at,
-          communication_id, pending_handle_hash, delivery_status
-        ) values ($1, $2, 'email-confirmation', 'pending', $3, now(), now() + interval '24 hours',
-          now(), $4, $5, null)
-      `,
-      [
-        tokenId,
-        account.accountId,
-        hash(confirmationToken),
-        communicationId,
-        hash(`${account.email}-pending-handle`),
-      ],
-    )
-  } finally {
-    await pool.end()
-  }
-
-  return confirmationToken
-}
-
-function hash(value: string) {
-  return createHash('sha256').update(value).digest('hex')
-}

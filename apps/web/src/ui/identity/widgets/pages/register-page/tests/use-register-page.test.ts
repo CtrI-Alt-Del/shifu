@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { FormEvent } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { PRIVACY_POLICY_VERSION } from '@/ui/identity/constants/privacy-policy'
 import { useRegisterAccountAction } from '@/ui/identity/hooks/use-register-account-action'
 import { useNavigation } from '@/ui/shared/hooks/use-navigation'
 
@@ -102,7 +103,7 @@ describe('useRegisterPage', () => {
     )
   })
 
-  it('navigates to pending confirmation after registration', async () => {
+  it('sends the declared age range and the accepted policy version before navigating', async () => {
     registerAccountMock.mockResolvedValue({ redirectTo: '/pending-confirmation' })
     const { result } = renderHook(() => useRegisterPage())
     act(() => {
@@ -119,6 +120,9 @@ describe('useRegisterPage', () => {
       displayName: 'Ana',
       email: 'ana@example.com',
       password: 'password-123',
+      ageRange: 'teen',
+      privacyPolicyAccepted: true,
+      privacyPolicyVersion: PRIVACY_POLICY_VERSION,
     })
     expect(navigateToMock).toHaveBeenCalledWith('pendingConfirmation')
     expect(result.current.isSubmitting).toBe(false)
@@ -137,6 +141,9 @@ describe('useRegisterPage', () => {
 
     await act(async () => result.current.submit(submitEvent()))
 
+    expect(registerAccountMock).toHaveBeenCalledWith(
+      expect.objectContaining({ ageRange: 'adult' }),
+    )
     expect(result.current.message).toBe(
       'Não foi possível criar sua conta agora. Tente novamente.',
     )

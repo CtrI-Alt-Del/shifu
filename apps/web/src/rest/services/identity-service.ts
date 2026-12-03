@@ -15,7 +15,7 @@ export type IdentityProfile = {
 
 export type IdentityAuthentication = {
   profile: IdentityProfile
-  access: 'protected' | 'activation-only'
+  access: 'protected' | 'activation-only' | 'guardian-pending'
   access_version: number
   pending_handle?: string
 }
@@ -74,15 +74,14 @@ export type PasswordResetLinkStatus = {
   result: 'valid' | 'expired' | 'used' | 'invalid'
 }
 
+type ConfirmedIdentityAccount = {
+  profile: Pick<IdentityProfile, 'account_id' | 'display_name' | 'email' | 'time_zone'>
+  access_version: number
+}
+
 export type EmailConfirmationResult =
-  | {
-      result: 'activated'
-      profile: Pick<
-        IdentityProfile,
-        'account_id' | 'display_name' | 'email' | 'time_zone'
-      >
-      access_version: number
-    }
+  | (ConfirmedIdentityAccount & { result: 'activated' })
+  | (ConfirmedIdentityAccount & { result: 'awaiting-guardian' })
   | { result: 'expired' | 'used' | 'invalid' }
 
 export type IdentityService = ReturnType<typeof IdentityService>
@@ -253,6 +252,9 @@ export const IdentityService = (restClient: RestClient) => {
       displayName: string
       email: string
       password: string
+      ageRange: 'adult' | 'teen'
+      privacyPolicyAccepted: true
+      privacyPolicyVersion: string
     }) {
       const response = await restClient.post<{
         result: 'pending'
@@ -262,6 +264,9 @@ export const IdentityService = (restClient: RestClient) => {
         display_name: input.displayName,
         email: input.email,
         password: input.password,
+        age_range: input.ageRange,
+        privacy_policy_accepted: input.privacyPolicyAccepted,
+        privacy_policy_version: input.privacyPolicyVersion,
       })
 
       if (response.isFailure) response.throwError()
