@@ -47,9 +47,13 @@ Canonical PRD: [Confluence page](https://joaogoliveiragarcia.atlassian.net/wiki/
 ## Communication
 
 Communication owns reliable delivery of messages requested by authorized
-Shifu modules. The MVP supports e-mail for Identity's account confirmation and
-password-recovery journeys, and browser push only for Gamification's streak
-reminder. It is responsible for:
+Shifu modules. The MVP supports e-mail for Identity's account confirmation,
+password-recovery and guardian-consent journeys, and browser push only for
+Gamification's streak reminder. Guardian consent uses three messages: the
+authorization request, the authorization confirmation with its revocation link,
+and the account-closure notice, which is not linked to the account and is
+removed after delivery, or unsent shortly before its 24-hour deadline. It is
+responsible for:
 
 - the controlled catalog and pt-BR composition of transactional messages;
 - asynchronous delivery, retry behavior, and idempotent processing;
