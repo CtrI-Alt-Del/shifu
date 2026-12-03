@@ -75,6 +75,49 @@ export const AnswerBlock = ({ content }: AnswerBlockProps) => {
                   {children}
                 </Link>
               )
+            if (link.kind === 'learning-competency')
+              return (
+                <Link
+                  params={{
+                    goalId: link.goalId,
+                    skillId: link.skillId,
+                    competencyId: link.competencyId,
+                  }}
+                  to={ROUTES.learningCompetency}
+                >
+                  {children}
+                </Link>
+              )
+            if (link.kind === 'learning-material')
+              return (
+                <Link
+                  params={{
+                    goalId: link.goalId,
+                    skillId: link.skillId,
+                    competencyId: link.competencyId,
+                    materialId: link.materialId,
+                  }}
+                  to={ROUTES.learningMaterial}
+                >
+                  {children}
+                </Link>
+              )
+            if (link.kind === 'learning-activity')
+              return (
+                <Link
+                  params={{
+                    goalId: link.goalId,
+                    skillId: link.skillId,
+                    competencyId: link.competencyId,
+                    activityId: link.activityId,
+                  }}
+                  to={ROUTES.learningActivity}
+                >
+                  {children}
+                </Link>
+              )
+            if (link.kind === 'curriculum')
+              return <Link to={ROUTES.curriculum}>{children}</Link>
             if (link.kind === 'external')
               return (
                 <a href={link.href} rel='noopener noreferrer'>

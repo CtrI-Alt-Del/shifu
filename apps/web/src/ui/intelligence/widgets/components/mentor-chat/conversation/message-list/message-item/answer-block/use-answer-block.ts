@@ -4,6 +4,22 @@ export type AnswerLink =
   | { kind: 'learning-goals-new' }
   | { kind: 'learning-goal'; goalId: string }
   | { kind: 'learning-skill'; goalId: string; skillId: string }
+  | { kind: 'learning-competency'; goalId: string; skillId: string; competencyId: string }
+  | {
+      kind: 'learning-material'
+      goalId: string
+      skillId: string
+      competencyId: string
+      materialId: string
+    }
+  | {
+      kind: 'learning-activity'
+      goalId: string
+      skillId: string
+      competencyId: string
+      activityId: string
+    }
+  | { kind: 'curriculum' }
   | { kind: 'external'; href: string }
   | { kind: 'text' }
 
@@ -39,6 +55,43 @@ export function useAnswerBlock() {
     if (EXTERNAL_LINK.test(href)) return { kind: 'external', href }
     if (/[?#]/.test(href)) return TEXT_LINK
     if (matchRoute(href, ROUTES.learningGoalsNew)) return { kind: 'learning-goals-new' }
+    if (matchRoute(href, ROUTES.curriculum)) return { kind: 'curriculum' }
+    const material = matchRoute(href, ROUTES.learningMaterial)
+    if (
+      material?.goalId &&
+      material.skillId &&
+      material.competencyId &&
+      material.materialId
+    )
+      return {
+        kind: 'learning-material',
+        goalId: material.goalId,
+        skillId: material.skillId,
+        competencyId: material.competencyId,
+        materialId: material.materialId,
+      }
+    const activity = matchRoute(href, ROUTES.learningActivity)
+    if (
+      activity?.goalId &&
+      activity.skillId &&
+      activity.competencyId &&
+      activity.activityId
+    )
+      return {
+        kind: 'learning-activity',
+        goalId: activity.goalId,
+        skillId: activity.skillId,
+        competencyId: activity.competencyId,
+        activityId: activity.activityId,
+      }
+    const competency = matchRoute(href, ROUTES.learningCompetency)
+    if (competency?.goalId && competency.skillId && competency.competencyId)
+      return {
+        kind: 'learning-competency',
+        goalId: competency.goalId,
+        skillId: competency.skillId,
+        competencyId: competency.competencyId,
+      }
     const skill = matchRoute(href, ROUTES.learningSkill)
     if (skill?.goalId && skill.skillId)
       return { kind: 'learning-skill', goalId: skill.goalId, skillId: skill.skillId }

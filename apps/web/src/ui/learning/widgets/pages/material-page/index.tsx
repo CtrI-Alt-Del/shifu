@@ -5,6 +5,7 @@ import {
   ENTRANCE_RISE,
   ENTRANCE_SECTION,
 } from '@/constants/motion-variants'
+import { MentorExcerptTooltip } from '@/ui/intelligence/widgets/components/mentor-excerpt-tooltip'
 import { MotionEntrance } from '@/ui/shared/widgets/components/motion-entrance'
 
 import { MaterialContent } from './material-content'
@@ -69,7 +70,9 @@ export const MaterialPage = (props: MaterialPageProps) => {
           />
         </motion.div>
         <motion.div variants={ENTRANCE_SECTION}>
-          <MaterialContent content={detail.content} />
+          <MentorExcerptTooltip>
+            <MaterialContent content={detail.content} />
+          </MentorExcerptTooltip>
         </motion.div>
         <motion.p className='text-sm text-muted-foreground' variants={ENTRANCE_RISE}>
           A leitura é opcional e não altera seu progresso. Você pode praticar a qualquer

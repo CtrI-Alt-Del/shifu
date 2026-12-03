@@ -7,6 +7,7 @@ import { AiQuotaWarningCard } from '@/ui/intelligence/widgets/components/ai-quot
 import { Icon } from '@/ui/shared/widgets/components/icon'
 import { AttachmentList } from './attachment-list'
 import { DictationWave } from './dictation-wave'
+import { ExcerptList } from './excerpt-list'
 
 import { useComposer } from './use-composer'
 
@@ -67,6 +68,8 @@ export const Composer = ({ surface = 'fab', aiQuotaBlockedId }: ComposerProps) =
     submissionError,
     textareaRef,
     draftAttachments = [],
+    draftExcerpts = [],
+    removeDraftExcerpt = () => {},
     addAttachments = async () => {},
     retryAttachment = async () => {},
     removeAttachment = async () => {},
@@ -243,6 +246,11 @@ export const Composer = ({ surface = 'fab', aiQuotaBlockedId }: ComposerProps) =
         Anexe até cinco arquivos PNG, JPG, WebP, PDF, JSON, CSV ou TXT. Cada arquivo pode
         ter até 2 MB. A mensagem de texto é opcional ao enviar arquivos.
       </p>
+      <ExcerptList
+        disabled={!canManageAttachments}
+        excerpts={draftExcerpts}
+        onRemove={removeDraftExcerpt}
+      />
       <div
         className={`flex min-h-14 items-end gap-2 rounded-md border border-control-border px-2 py-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-selo-text ${isAiQuotaBlocked ? 'bg-card opacity-50' : 'bg-muted'}`}
       >

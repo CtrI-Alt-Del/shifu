@@ -14,6 +14,11 @@ describe('findMentorPage', () => {
     )
     expect(findMentorPage('/learning/goals/goal-1/skills/skill-1')).toBe('learningSkill')
     expect(findMentorPage('/learning/goals/new')).toBe('learningGoalsNew')
+    expect(
+      findMentorPage(
+        '/learning/goals/goal-1/skills/skill-1/competencies/c-1/materials/m-1',
+      ),
+    ).toBe('learningMaterial')
     expect(findMentorPage('/nowhere')).toBeNull()
   })
 })

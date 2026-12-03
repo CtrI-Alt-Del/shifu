@@ -35,12 +35,17 @@ import { useMentorSessionsQuery } from '@/ui/intelligence/hooks/use-mentor-sessi
 import { useRemoveMentorSessionAction } from '@/ui/intelligence/hooks/use-remove-mentor-session-action'
 import { useRenameMentorSessionAction } from '@/ui/intelligence/hooks/use-rename-mentor-session-action'
 
-import type { MentorContextValue, MentorDraftAttachment } from './types'
+import type {
+  MentorContextValue,
+  MentorDraftAttachment,
+  MentorDraftExcerpt,
+} from './types'
 import { useSpeechRecognition } from '@/ui/shared/hooks/use-speech-recognition'
 
 const SEARCH_DEBOUNCE_MS = 300
 const MAX_REVEAL_PAGE_ATTEMPTS = 3
 const MAX_MENTOR_ATTACHMENTS = 5
+const MAX_DRAFT_EXCERPTS = 5
 const MAX_MENTOR_ATTACHMENT_BYTES = 2_000_000
 const ACTION_REFRESH_MAX_READS = 10
 const ACTION_REFRESH_INTERVAL_MS = 1000
@@ -167,6 +172,7 @@ export function useMentorContextProvider(
   const [sessionsPage, setSessionsPage] = useState(EMPTY_SESSIONS_PAGE)
   const [draft, setDraft] = useState('')
   const [draftAttachments, setDraftAttachments] = useState<MentorDraftAttachment[]>([])
+  const [draftExcerpts, setDraftExcerpts] = useState<MentorDraftExcerpt[]>([])
   const [attachmentBatchId, setAttachmentBatchId] = useState<string | null>(null)
   const [submissionKey, setSubmissionKey] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -318,6 +324,7 @@ export function useMentorContextProvider(
     setSessionDetail(null)
     setSessionsPage(EMPTY_SESSIONS_PAGE)
     setDraft('')
+    setDraftExcerpts([])
     clearDraftAttachments()
     setSubmissionKey(null)
     submissionMessage.current = null
@@ -764,6 +771,25 @@ export function useMentorContextProvider(
     handleSetDraft(original + (original ? '\n' : '') + text.trim())
   }
 
+  const addDraftExcerpt = useCallback((text: string) => {
+    const excerpt = text.trim()
+    if (!excerpt) return
+    setDraftExcerpts((current) =>
+      current.length >= MAX_DRAFT_EXCERPTS ||
+      current.some((item) => item.text === excerpt)
+        ? current
+        : [...current, { id: crypto.randomUUID(), text: excerpt }],
+    )
+    // The message to send changed, so a retry must not reuse the old submission.
+    setSubmissionKey(null)
+    submissionMessage.current = null
+  }, [])
+  const removeDraftExcerpt = useCallback((id: string) => {
+    setDraftExcerpts((current) => current.filter((item) => item.id !== id))
+    setSubmissionKey(null)
+    submissionMessage.current = null
+  }, [])
+
   const sendFirstMessage = useCallback(
     async (surface: 'page' | 'fab' = 'page') => {
       const readyAttachments = draftAttachmentsRef.current
@@ -776,7 +802,7 @@ export function useMentorContextProvider(
       if (
         dictationTarget.current ||
         submissionRunning.current ||
-        (!draft.trim() && readyAttachments.length === 0) ||
+        (!draft.trim() && readyAttachments.length === 0 && draftExcerpts.length === 0) ||
         !canSendAttachments ||
         isCreatingMentorSession ||
         isSubmittingMessage ||
@@ -784,7 +810,7 @@ export function useMentorContextProvider(
         sessionDetail?.pendingLearnerMessageId
       )
         return
-      const content = draft.trim() ? draft : ''
+      const content = composeMentorMessage(draftExcerpts, draft)
       const generation = detailGeneration.current
       cancelDictation()
       submissionRunning.current = true
@@ -830,6 +856,7 @@ export function useMentorContextProvider(
         setSelectedSessionId(detail.session.id)
         setSessionDetail(detail)
         setDraft('')
+        setDraftExcerpts([])
         clearDraftAttachments()
         setSubmissionKey(null)
         submissionMessage.current = null
@@ -854,6 +881,7 @@ export function useMentorContextProvider(
       clearDraftAttachments,
       debouncedSearch,
       draft,
+      draftExcerpts,
       isCreatingMentorSession,
       readHistory,
       registerQuotaRefusal,
@@ -1340,6 +1368,7 @@ export function useMentorContextProvider(
     sessionsPage,
     draft,
     draftAttachments,
+    draftExcerpts,
     isPreparingAttachments,
     search,
     isPanelOpen,
@@ -1368,6 +1397,8 @@ export function useMentorContextProvider(
     startNewConversation,
     selectSession,
     setDraft: handleSetDraft,
+    addDraftExcerpt,
+    removeDraftExcerpt,
     addAttachments,
     retryAttachment,
     removeAttachment,
@@ -1385,6 +1416,17 @@ export function useMentorContextProvider(
     refreshActions,
     onActionResolved,
   }
+}
+
+/** Each excerpt goes first as a quote, then the learner's own words. */
+function composeMentorMessage(excerpts: MentorDraftExcerpt[], draft: string): string {
+  const quotes = excerpts.map(({ text }) =>
+    text
+      .split('\n')
+      .map((line) => (line.trim() ? `> ${line}` : '>'))
+      .join('\n'),
+  )
+  return [...quotes, ...(draft.trim() ? [draft] : [])].join('\n\n')
 }
 
 function isMentorScopeError(error: unknown): boolean {

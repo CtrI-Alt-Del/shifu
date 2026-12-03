@@ -6,6 +6,9 @@ import { useAnswerBlock } from '../use-answer-block'
 
 const GOAL_ID = '01J7T8AC91Z5K8M4JQ8C2D6F00'
 const SKILL_ID = '01J7T8AC91Z5K8M4JQ8C2D6F01'
+const COMPETENCY_ID = '01J7T8AC91Z5K8M4JQ8C2D6F02'
+const ITEM_ID = '01J7T8AC91Z5K8M4JQ8C2D6F03'
+const COMPETENCY_PATH = `/learning/goals/${GOAL_ID}/skills/${SKILL_ID}/competencies/${COMPETENCY_ID}`
 
 function resolve(href: string | undefined) {
   const { result } = renderHook(() => useAnswerBlock())
@@ -32,6 +35,25 @@ describe('useAnswerBlock', () => {
     })
   })
 
+  it('resolves the Curriculum path to its canonical route', () => {
+    expect(resolve(ROUTES.curriculum)).toEqual({ kind: 'curriculum' })
+  })
+
+  it('resolves Competency, material and Activity paths to all their params', () => {
+    const ids = { goalId: GOAL_ID, skillId: SKILL_ID, competencyId: COMPETENCY_ID }
+    expect(resolve(COMPETENCY_PATH)).toEqual({ kind: 'learning-competency', ...ids })
+    expect(resolve(`${COMPETENCY_PATH}/materials/${ITEM_ID}`)).toEqual({
+      kind: 'learning-material',
+      ...ids,
+      materialId: ITEM_ID,
+    })
+    expect(resolve(`${COMPETENCY_PATH}/activities/${ITEM_ID}`)).toEqual({
+      kind: 'learning-activity',
+      ...ids,
+      activityId: ITEM_ID,
+    })
+  })
+
   it('does not mistake the creation path for an Objective identifier', () => {
     expect(resolve('/learning/goals/new')).toEqual({ kind: 'learning-goals-new' })
   })
@@ -46,6 +68,7 @@ describe('useAnswerBlock', () => {
   it.each([
     ['an unknown application path', '/gamification'],
     ['a nested path outside the closed list', `/learning/goals/${GOAL_ID}/settings`],
+    ['an attempt path', `${COMPETENCY_PATH}/activities/${ITEM_ID}/attempts/${ITEM_ID}`],
     ['a path with a trailing slash', `/learning/goals/${GOAL_ID}/`],
     ['a path with a query string', `/learning/goals/${GOAL_ID}?tab=lista`],
     ['a path with a hash', `/learning/goals/${GOAL_ID}#skills`],

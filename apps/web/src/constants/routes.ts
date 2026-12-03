@@ -16,6 +16,8 @@ export const ROUTES = {
   learningGoalSkillsAdd: '/learning/goals/$goalId/skills/add',
   learningCompetency:
     '/learning/goals/$goalId/skills/$skillId/competencies/$competencyId',
+  learningMaterial:
+    '/learning/goals/$goalId/skills/$skillId/competencies/$competencyId/materials/$materialId',
   gamification: '/gamification',
   gamificationOverview: '/gamification/overview',
   gamificationCalendar: '/gamification/calendar',
@@ -41,6 +43,7 @@ type StaticRouteName = Exclude<
   | 'learningGoal'
   | 'learningSkill'
   | 'learningCompetency'
+  | 'learningMaterial'
   | 'learningActivity'
   | 'learningAttempt'
   | 'learningDiagnosticResult'

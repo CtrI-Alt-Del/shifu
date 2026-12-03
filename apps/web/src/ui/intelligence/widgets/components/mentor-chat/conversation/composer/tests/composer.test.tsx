@@ -409,6 +409,72 @@ describe('Composer attachments', () => {
   })
 })
 
+describe('Composer excerpts', () => {
+  afterEach(cleanup)
+
+  it('shows each picked excerpt as a chip that can be removed', () => {
+    const removeDraftExcerptMock = vi.fn()
+    useComposerMock.mockReturnValue({
+      canSend: true,
+      canManageAttachments: true,
+      draft: '',
+      draftAttachments: [],
+      draftExcerpts: [
+        { id: 'excerpt-1', text: 'Um algoritmo é uma sequência de passos.' },
+        { id: 'excerpt-2', text: 'Trocar a ordem muda o resultado.' },
+      ],
+      removeDraftExcerpt: removeDraftExcerptMock,
+      isSubmittingFirstMessage: false,
+      isResponsePending: false,
+      isDictationBusy: false,
+      canStartDictation: false,
+      dictationLanguageAvailability: 'unavailable',
+      dictationInstallationStatus: 'idle',
+      dictationStatus: 'idle',
+      handleSubmit: vi.fn(),
+      setDraft: vi.fn(),
+      textareaRef: { current: null },
+    } as unknown as ReturnType<typeof useComposer>)
+    render(<Composer surface='fab' />)
+
+    const list = screen.getByRole('list', { name: 'Trechos adicionados' })
+    expect(list).toHaveTextContent('Um algoritmo é uma sequência de passos.')
+    expect(list).toHaveTextContent('Trocar a ordem muda o resultado.')
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Remover trecho "Trocar a ordem muda o resultado."',
+      }),
+    )
+    expect(removeDraftExcerptMock).toHaveBeenCalledWith('excerpt-2')
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled()
+  })
+
+  it('hides the excerpt list while nothing was picked', () => {
+    useComposerMock.mockReturnValue({
+      canSend: false,
+      canManageAttachments: true,
+      draft: '',
+      draftAttachments: [],
+      draftExcerpts: [],
+      isSubmittingFirstMessage: false,
+      isResponsePending: false,
+      isDictationBusy: false,
+      canStartDictation: false,
+      dictationLanguageAvailability: 'unavailable',
+      dictationInstallationStatus: 'idle',
+      dictationStatus: 'idle',
+      handleSubmit: vi.fn(),
+      setDraft: vi.fn(),
+      textareaRef: { current: null },
+    } as unknown as ReturnType<typeof useComposer>)
+    render(<Composer surface='fab' />)
+
+    expect(
+      screen.queryByRole('list', { name: 'Trechos adicionados' }),
+    ).not.toBeInTheDocument()
+  })
+})
+
 it('offers dictation without an install prompt when the language pack is available', () => {
   useComposerMock.mockReturnValue({
     canStartDictation: true,

@@ -29,6 +29,14 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }))
 
+// The selection tooltip adds excerpts to the Mentor; its own suite covers that behavior.
+vi.mock('@/ui/intelligence/hooks/use-mentor-context', () => ({
+  useMentorContext: vi.fn(() => ({
+    addDraftExcerpt: vi.fn(),
+    openPanel: vi.fn(),
+    showPanelConversation: vi.fn(),
+  })),
+}))
 vi.mock('../use-material-page', () => ({
   useMaterialPage: vi.fn(),
 }))

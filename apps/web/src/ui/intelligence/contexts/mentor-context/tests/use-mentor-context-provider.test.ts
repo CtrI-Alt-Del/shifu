@@ -1660,6 +1660,47 @@ describe('useMentorContextProvider response lifecycle', () => {
     expect(result.current.response?.blocks).toEqual([])
     expect(ControlledEventSource.instances).toHaveLength(1)
   })
+  it('sends picked excerpts as quotes before the message and clears them after', async () => {
+    vi.stubGlobal('EventSource', ControlledEventSource)
+    const { result } = renderHook(() => useMentorContextProvider('aluna@example.com'), {
+      wrapper: responseWrapper,
+    })
+    mocks.detail.mockResolvedValue(detail)
+    await act(() => result.current.selectSession(detail.session.id))
+    act(() => {
+      result.current.addDraftExcerpt('Um algoritmo é uma sequência de passos.')
+      result.current.addDraftExcerpt('Um algoritmo é uma sequência de passos.')
+      result.current.addDraftExcerpt('primeira linha\n\nsegunda linha')
+      result.current.addDraftExcerpt('Trecho removido')
+    })
+    expect(result.current.draftExcerpts.map(({ text }) => text)).toEqual([
+      'Um algoritmo é uma sequência de passos.',
+      'primeira linha\n\nsegunda linha',
+      'Trecho removido',
+    ])
+    const removed = result.current.draftExcerpts[2]?.id as string
+    act(() => result.current.removeDraftExcerpt(removed))
+    act(() => result.current.setDraft('Explique os dois trechos'))
+    mocks.submit.mockResolvedValue({
+      ok: true,
+      value: {
+        ...detail,
+        response: { ...initialResponse, status: 'queued' },
+        pendingLearnerMessageId: 'learner-a',
+      },
+    })
+
+    await act(() => result.current.sendFirstMessage('fab'))
+
+    expect(mocks.submit.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        content:
+          '> Um algoritmo é uma sequência de passos.\n\n> primeira linha\n>\n> segunda linha\n\nExplique os dois trechos',
+      }),
+    )
+    expect(result.current.draftExcerpts).toEqual([])
+    expect(result.current.draft).toBe('')
+  })
   it('captures a FAB hint on submit and keeps the idempotent retry hint after navigation', async () => {
     vi.stubGlobal('EventSource', ControlledEventSource)
     const hint = {

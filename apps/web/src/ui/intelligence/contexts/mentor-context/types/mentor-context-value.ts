@@ -15,6 +15,12 @@ import type {
   SpeechInstallationStatus,
 } from '@/ui/shared/hooks/use-speech-recognition'
 
+/** A passage the learner picked on screen, sent as a quote before the message. */
+export type MentorDraftExcerpt = {
+  id: string
+  text: string
+}
+
 export type MentorDraftAttachment = {
   localKey: string
   uploadKey: string
@@ -60,6 +66,7 @@ export type MentorContextValue = {
   sessionsPage: MentorSessionsPage
   draft: string
   draftAttachments: MentorDraftAttachment[]
+  draftExcerpts: MentorDraftExcerpt[]
   isPreparingAttachments: boolean
   search: string
   isPanelOpen: boolean
@@ -89,6 +96,8 @@ export type MentorContextValue = {
   startNewConversation(): void
   selectSession(sessionId: string): Promise<void>
   setDraft(value: string): void
+  addDraftExcerpt(text: string): void
+  removeDraftExcerpt(id: string): void
   addAttachments(files: File[]): Promise<void>
   retryAttachment(localKey: string): Promise<void>
   removeAttachment(localKey: string): Promise<void>

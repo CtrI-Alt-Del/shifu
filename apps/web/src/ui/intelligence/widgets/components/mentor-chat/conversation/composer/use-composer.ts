@@ -69,6 +69,7 @@ export const useComposer = (surface: 'page' | 'fab' = 'fab') => {
   }, [mentor.draft, placeholder])
   const { releaseDictationSurface, dictationStatus, draft } = mentor
   const draftAttachments = mentor.draftAttachments ?? []
+  const draftExcerpts = mentor.draftExcerpts ?? []
   useEffect(
     () => () => releaseDictationSurface?.(surface),
     [releaseDictationSurface, surface],
@@ -85,7 +86,9 @@ export const useComposer = (surface: 'page' | 'fab' = 'fab') => {
   const canStartDictation =
     mentor.canStartDictation && !isActionBlocked && !isAiQuotaBlocked
   const canSend =
-    (Boolean(mentor.draft.trim()) || draftAttachments.length > 0) &&
+    (Boolean(mentor.draft.trim()) ||
+      draftAttachments.length > 0 ||
+      draftExcerpts.length > 0) &&
     !isAiQuotaBlocked &&
     !mentor.isSubmittingFirstMessage &&
     !isResponsePending &&
@@ -120,6 +123,7 @@ export const useComposer = (surface: 'page' | 'fab' = 'fab') => {
     canManageAttachments,
     canStartDictation,
     draftAttachments,
+    draftExcerpts,
     handleKeyDown,
     isActionBlocked,
     isAiQuotaBlocked,

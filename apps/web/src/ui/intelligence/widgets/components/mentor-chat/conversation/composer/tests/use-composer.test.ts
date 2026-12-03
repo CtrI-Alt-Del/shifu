@@ -29,6 +29,21 @@ const useMentorContextMock = vi.mocked(useMentorContext)
 describe('useComposer', () => {
   afterEach(cleanup)
 
+  it('allows sending picked excerpts without typed text', () => {
+    const context = {
+      draft: '',
+      draftAttachments: [],
+      draftExcerpts: [{ id: 'excerpt-1', text: 'Um algoritmo.' }],
+      sendFirstMessage: vi.fn(),
+    }
+    useMentorContextMock.mockReturnValue(context as unknown as MentorContextValue)
+    const { result, rerender } = renderHook(() => useComposer('fab'))
+    expect(result.current.canSend).toBe(true)
+    context.draftExcerpts = []
+    rerender()
+    expect(result.current.canSend).toBe(false)
+  })
+
   it.each(['page', 'fab'] as const)(
     'allows prepared attachment-only submissions on %s and blocks incomplete drafts',
     (surface) => {
