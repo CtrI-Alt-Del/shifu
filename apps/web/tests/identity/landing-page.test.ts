@@ -28,7 +28,7 @@ test.describe('LandingPage', () => {
         name: 'Veja sua evolução no que você quer aprender.',
       }),
     ).toBeVisible()
-    await expect(page.getByText('Exemplo ilustrativo')).toBeVisible()
+    await expect(page.getByText('Exemplo ilustrativo').first()).toBeVisible()
     await expect(page.getByText('Em breve').first()).toBeVisible()
     await expect(page.getByRole('link', { name: 'Criar conta' }).first()).toBeVisible()
 
@@ -334,11 +334,19 @@ test.describe('LandingPage', () => {
       }),
     ).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
-    expect(
-      await page
-        .locator('.landing-page__ambient')
-        .evaluate((element) => getComputedStyle(element).animationName),
-    ).toBe('none')
+    for (const selector of [
+      '.landing-ticker',
+      '.landing-marquee__track',
+      '.landing-rise',
+    ]) {
+      expect(
+        await page
+          .locator(selector)
+          .first()
+          .evaluate((element) => getComputedStyle(element).animationName),
+      ).toBe('none')
+    }
+    await expect(page.getByText('Idiomas', { exact: true }).first()).toBeVisible()
 
     for (const link of await page.getByRole('link').all()) {
       if (!(await link.isVisible())) continue
