@@ -47,6 +47,7 @@ from shifu.learning.database.sqlalchemy.repositories import (
     SqlalchemyActivityAttemptsRepository,
     SqlalchemyActivityEvaluationsRepository,
     SqlalchemyCompetencyProgressesRepository,
+    SqlalchemyConceptObservationsRepository,
     SqlalchemyGoalsRepository,
     SqlalchemySkillExperiencesRepository,
 )
@@ -107,6 +108,7 @@ class SeedOrchestrator:
             list(development_seed.competency_progresses),
             list(development_seed.activity_attempts),
             list(development_seed.activity_evaluations),
+            list(development_seed.concept_observations),
         )
         self._intelligence_seeder.run(
             list(development_seed.mentor_sessions),
@@ -123,6 +125,9 @@ class SeedOrchestrator:
             list(development_seed.practice_days),
             list(development_seed.earned_achievements),
             list(development_seed.xp_grants),
+            list(development_seed.rewarded_milestones),
+            list(development_seed.activity_xp_balances),
+            list(development_seed.activity_xp_recognitions),
         )
 
 
@@ -193,6 +198,7 @@ def seed() -> None:
                 SqlalchemyCompetencyProgressesRepository(session),
                 SqlalchemyActivityAttemptsRepository(session),
                 SqlalchemyActivityEvaluationsRepository(session),
+                SqlalchemyConceptObservationsRepository(session),
             ),
             CommunicationSeeder(
                 SqlalchemyCommunicationsRepository(session),

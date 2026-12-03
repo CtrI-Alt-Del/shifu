@@ -1,5 +1,7 @@
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from hashlib import sha256
+from itertools import pairwise, zip_longest
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -95,12 +97,20 @@ from shifu.curriculum.database.english_question_formats_seed import (
 from shifu.curriculum.database.roadmap_skills_seed import build_roadmap_skills_seed
 from shifu.gamification.core.domain.achievement_catalog import ACHIEVEMENT_CATALOG
 from shifu.gamification.core.domain.entities import (
+    Achievement,
+    ActivityXpBalance,
+    ActivityXpRecognition,
     EarnedAchievement,
     GamificationProfile,
     PracticeDay,
+    RewardedMilestone,
     XpGrant,
 )
-from shifu.gamification.core.domain.enums import XpSource
+from shifu.gamification.core.domain.enums import (
+    AchievementCriterionKind,
+    MilestoneKind,
+    XpSource,
+)
 from shifu.gamification.core.domain.structures import PracticeStreak, XpOrigin
 from shifu.identity.core.domain.entities import Account, AccountActionToken
 from shifu.fakers.identity.entities import AccountFaker
@@ -119,6 +129,7 @@ from shifu.learning.core.domain.structures import (
     ChoiceEvaluationResult,
     CompetencyCompletionSummary,
     ConceptCompletionSummary,
+    ConceptObservation,
     MultipleSelectionAnswer,
     SingleChoiceAnswer,
     SkillCompletionSummary,
@@ -271,20 +282,16 @@ class DevelopmentSeed:
     competency_progresses: tuple[CompetencyProgress, ...]
     activity_attempts: tuple[ActivityAttempt, ...]
     activity_evaluations: tuple[ActivityEvaluation, ...]
+    concept_observations: tuple[ConceptObservation, ...]
     communications: tuple[Communication, ...]
     delivery_attempts: tuple[DeliveryAttempt, ...]
     gamification_profiles: tuple[GamificationProfile, ...] = ()
     practice_days: tuple[PracticeDay, ...] = ()
     earned_achievements: tuple[EarnedAchievement, ...] = ()
     xp_grants: tuple[XpGrant, ...] = ()
-
-
-@structure
-class _GamificationSeed:
-    profile: GamificationProfile
-    practice_days: tuple[PracticeDay, ...]
-    earned_achievements: tuple[EarnedAchievement, ...]
-    xp_grants: tuple[XpGrant, ...]
+    rewarded_milestones: tuple[RewardedMilestone, ...] = ()
+    activity_xp_balances: tuple[ActivityXpBalance, ...] = ()
+    activity_xp_recognitions: tuple[ActivityXpRecognition, ...] = ()
 
 
 @structure
@@ -1964,6 +1971,65 @@ def _build_logic_learning_records(
     return tuple(attempts), tuple(evaluations)
 
 
+def _choice_concept_observations(
+    attempts: tuple[ActivityAttempt, ...],
+    evaluations: tuple[ActivityEvaluation, ...],
+) -> tuple[ConceptObservation, ...]:
+    """Concept evidence that grading these choice attempts records.
+
+    Mirrors the choice evaluation: each answered question adds, per Concept
+    criterion, its correct or incorrect score, and diagnostic attempts produce
+    diagnostic evidence. The diagnostic result and evolution pages read only
+    this evidence, so a seeded diagnosis without it shows no starting point.
+    """
+    evaluations_by_attempt = {item.attempt_id: item for item in evaluations}
+    observations: list[ConceptObservation] = []
+    for attempt in attempts:
+        evaluation = evaluations_by_attempt.get(attempt.id)
+        snapshot = attempt.grading_snapshot
+        if (
+            evaluation is None
+            or evaluation.completed_at is None
+            or not isinstance(snapshot, CurriculumChoiceActivitySnapshot)
+        ):
+            continue
+
+        correct_by_question = {
+            part.question_key: part.is_correct
+            for part in evaluation.parts
+            if isinstance(part, ChoiceEvaluationResult)
+        }
+        scores: dict[str, list[Decimal | None]] = {}
+        for question in snapshot.questions:
+            is_correct = correct_by_question[question.key]
+            for criterion in question.concept_criteria:
+                scores.setdefault(criterion.concept_id, []).append(
+                    criterion.correct_score if is_correct else criterion.incorrect_score
+                )
+        first_submitted_at = min(
+            item.submitted_at
+            for item in attempts
+            if item.skill_experience_id == attempt.skill_experience_id
+            and item.activity_id == attempt.activity_id
+            and item.diagnostic_run_id == attempt.diagnostic_run_id
+        )
+        observations.extend(
+            ConceptObservation(
+                attempt_id=attempt.id,
+                activity_id=attempt.activity_id,
+                concept_id=concept_id,
+                difficulty=LearningActivityDifficulty(snapshot.difficulty),
+                first_submitted_at=first_submitted_at,
+                submitted_at=attempt.submitted_at,
+                completed_at=evaluation.completed_at,
+                question_scores=tuple(concept_scores),
+                diagnostic=attempt.kind is ActivityAttemptKind.DIAGNOSTIC,
+            )
+            for concept_id, concept_scores in sorted(scores.items())
+        )
+    return tuple(observations)
+
+
 _ALL_LEARNING_DIFFICULTIES = tuple(LearningActivityDifficulty)
 
 
@@ -2372,107 +2438,533 @@ def _build_completed_skills_seed(
 
 
 # Days before the seed's local "today" on which the student practiced. Runs
-# break and restart: an older 21-day run is the record, gaps of one or more
-# missed days follow, and the current 12-day run ends yesterday so today
-# still shows as pending (RP-05, RP-06).
-_SEED_RECORD_RUN_OFFSETS = tuple(range(75, 54, -1))
-_SEED_SCATTERED_PRACTICE_OFFSETS = (50, 46, 45, 40, 36, 28, 25, 22, 20, 19)
+# break and restart: an older 32-day run is the record and earns Consistência
+# III, gaps of one or more missed days follow, and the current 12-day run ends
+# yesterday so today still shows as pending (RP-05, RP-06). Every offset stays
+# inside the overview's 12-week XP window.
+_SEED_RECORD_RUN_OFFSETS = tuple(range(77, 45, -1))
+_SEED_SCATTERED_PRACTICE_OFFSETS = (43, 40, 39, 34, 30, 28, 25, 22, 20, 19)
 _SEED_CURRENT_RUN_OFFSETS = tuple(range(12, 0, -1))
-_SEED_STREAK_ACHIEVEMENT_DAYS = {'consistencia-i': 3, 'consistencia-ii': 7}
+# Each recent Activity is first answered partially and retried in full a few
+# evaluations later, so both answers earn XP and the XP spreads across weeks.
+_SEED_FIRST_ATTEMPT_SCORES = tuple(
+    Decimal(score) for score in ('60', '80', '50', '90', '70')
+)
+_SEED_RETRY_LAG = 4
+_SEED_RECOGNITION_DELAY = timedelta(minutes=1)
+_SEED_MAXIMUM_ACTIVITY_XP = {
+    ActivityDifficulty.EASY: 10,
+    ActivityDifficulty.MEDIUM: 20,
+    ActivityDifficulty.HARD: 30,
+}
+_SEED_MILESTONE_SOURCES = {
+    MilestoneKind.DIAGNOSIS: XpSource.DIAGNOSIS,
+    MilestoneKind.COMPETENCY_MASTERY: XpSource.COMPETENCY_MASTERY,
+    MilestoneKind.SKILL_COMPLETION: XpSource.SKILL_COMPLETION,
+}
+_SEED_ACHIEVEMENT_MILESTONES = {
+    AchievementCriterionKind.DIAGNOSTICS_COMPLETED: MilestoneKind.DIAGNOSIS,
+    AchievementCriterionKind.COMPETENCIES_MASTERED: MilestoneKind.COMPETENCY_MASTERY,
+    AchievementCriterionKind.SKILLS_COMPLETED: MilestoneKind.SKILL_COMPLETION,
+}
 
 
 def _seed_gamification_id(kind: str, index: int) -> str:
     return f'01SHFG{kind}{index:019d}'
 
 
-def _build_gamification_seed(
-    account_id: str, time_zone: str, now: datetime
-) -> _GamificationSeed:
-    zone = ZoneInfo(time_zone)
-    today = now.astimezone(zone).date()
+@structure
+class _SeedActivityFact:
+    occurred_at: datetime
+    attempt_id: str
+    activity: Activity
+    score: Decimal
+    goal_id: str
+    skill_experience_id: str
 
-    def practiced_at(offset: int) -> datetime:
-        local_day: date = today - timedelta(days=offset)
-        return datetime.combine(local_day, time(19), tzinfo=zone).astimezone(UTC)
 
-    offsets = (
-        _SEED_RECORD_RUN_OFFSETS
-        + _SEED_SCATTERED_PRACTICE_OFFSETS
-        + _SEED_CURRENT_RUN_OFFSETS
-    )
-    practice_days = tuple(
-        PracticeDay.create(
-            id=_seed_gamification_id('D', index),
+@structure
+class _SeedMilestoneFact:
+    occurred_at: datetime
+    kind: MilestoneKind
+    subject_id: str
+    label: str
+    fact_id: str
+    diagnosed_competencies: int = 0
+
+
+type _SeedGamificationFact = _SeedActivityFact | _SeedMilestoneFact
+
+
+class _GamificationLedger:
+    """Replay seeded Learning facts through the Gamification recognition rules.
+
+    The facts arrive in chronological order and follow the same path as the
+    practice-day, Activity XP, milestone and XP cascade use cases, so the
+    seeded level, XP history, achievements and streak are the ones the
+    application itself would have produced from those facts.
+    """
+
+    def __init__(
+        self, *, account_id: str, time_zone: str, created_at: datetime
+    ) -> None:
+        self._account_id: str = account_id
+        self._time_zone: str = time_zone
+        self.profile: GamificationProfile = GamificationProfile.create(
+            id=_seed_gamification_id('P', 1),
             account_id=account_id,
-            time_zone=time_zone,
-            practiced_at=practiced_at(offset),
-            recognized_at=practiced_at(offset) + timedelta(minutes=2),
+            created_at=created_at,
         )
-        for index, offset in enumerate(offsets, start=1)
-    )
+        self.practice_days: list[PracticeDay] = []
+        self.earned_achievements: list[EarnedAchievement] = []
+        self.xp_grants: list[XpGrant] = []
+        self.rewarded_milestones: list[RewardedMilestone] = []
+        self.activity_xp_recognitions: list[ActivityXpRecognition] = []
+        self.activity_xp_balances: dict[str, ActivityXpBalance] = {}
 
-    first_practiced_at = practice_days[0].practiced_at
-    profile = GamificationProfile.create(
-        id=_seed_gamification_id('P', 1),
-        account_id=account_id,
-        created_at=min(SEED_CREATED_AT, first_practiced_at),
-    )
-    earned_achievements: list[EarnedAchievement] = []
-    xp_grants: list[XpGrant] = []
-    for index, achievement in enumerate(
-        (
-            achievement
-            for achievement in ACHIEVEMENT_CATALOG
-            if achievement.id in _SEED_STREAK_ACHIEVEMENT_DAYS
-        ),
-        start=1,
-    ):
-        record_day = _SEED_STREAK_ACHIEVEMENT_DAYS[achievement.id]
-        achieved_at = practiced_at(_SEED_RECORD_RUN_OFFSETS[record_day - 1])
-        granted_at = achieved_at + timedelta(minutes=3)
-        earned_id = _seed_gamification_id('A', index)
-        earned_achievements.append(
-            EarnedAchievement.create(
-                id=earned_id,
-                account_id=account_id,
+    def recognize(self, fact: _SeedGamificationFact) -> None:
+        if isinstance(fact, _SeedActivityFact):
+            self._recognize_activity(fact)
+            return
+        self._recognize_milestone(fact)
+
+    def finish(self, now: datetime) -> None:
+        """Store the streak as read at the seed's own instant."""
+        today = now.astimezone(ZoneInfo(self._time_zone)).date()
+        self.profile.update_streak(self._streak(today), updated_at=now)
+
+    def _recognize_activity(self, fact: _SeedActivityFact) -> None:
+        self._practice(fact.occurred_at)
+
+        recognized_at = fact.occurred_at + _SEED_RECOGNITION_DELAY
+        balance = self.activity_xp_balances.get(fact.activity.id)
+        if balance is None:
+            balance = ActivityXpBalance.create(
+                id=_seed_gamification_id('B', len(self.activity_xp_balances) + 1),
+                account_id=self._account_id,
+                activity_id=fact.activity.id,
+                maximum_xp=_SEED_MAXIMUM_ACTIVITY_XP[fact.activity.difficulty],
+                created_at=recognized_at,
+            )
+            self.activity_xp_balances[fact.activity.id] = balance
+        additional = balance.recognize_score(fact.score, recognized_at=recognized_at)
+        grant_id = self._next_grant_id() if additional else None
+        self.activity_xp_recognitions.append(
+            ActivityXpRecognition.create(
+                id=_seed_gamification_id('R', len(self.activity_xp_recognitions) + 1),
+                account_id=self._account_id,
+                activity_id=fact.activity.id,
+                attempt_id=fact.attempt_id,
+                granted_xp=additional,
+                xp_grant_id=grant_id,
+                occurred_at=fact.occurred_at,
+                recognized_at=recognized_at,
+            )
+        )
+        if grant_id is None:
+            return
+
+        self._grant(
+            grant_id,
+            additional,
+            XpOrigin(
+                source=XpSource.ACTIVITY,
+                reference_id=fact.activity.id,
+                label=fact.activity.title,
+                goal_id=fact.goal_id,
+                skill_experience_id=fact.skill_experience_id,
+            ),
+            fact.attempt_id,
+            occurred_at=fact.occurred_at,
+            granted_at=recognized_at,
+        )
+
+    def _recognize_milestone(self, fact: _SeedMilestoneFact) -> None:
+        if any(
+            milestone.kind is fact.kind and milestone.subject_id == fact.subject_id
+            for milestone in self.rewarded_milestones
+        ):
+            return
+
+        rewarded_at = fact.occurred_at + _SEED_RECOGNITION_DELAY
+        grant_id = self._next_grant_id()
+        self.rewarded_milestones.append(
+            RewardedMilestone.create(
+                id=_seed_gamification_id('M', len(self.rewarded_milestones) + 1),
+                account_id=self._account_id,
+                fact_id=fact.fact_id,
+                kind=fact.kind,
+                subject_id=fact.subject_id,
+                xp_grant_id=grant_id,
+                occurred_at=fact.occurred_at,
+                rewarded_at=rewarded_at,
+            )
+        )
+        self._grant(
+            grant_id,
+            RewardedMilestone.xp_for(
+                fact.kind, diagnosed_competencies=fact.diagnosed_competencies
+            ),
+            XpOrigin(
+                source=_SEED_MILESTONE_SOURCES[fact.kind],
+                reference_id=fact.subject_id,
+                label=fact.label,
+            ),
+            fact.fact_id,
+            occurred_at=fact.occurred_at,
+            granted_at=rewarded_at,
+        )
+
+    def _practice(self, practiced_at: datetime) -> None:
+        recognized_at = practiced_at + _SEED_RECOGNITION_DELAY
+        practice_day = PracticeDay.create(
+            id=_seed_gamification_id('D', len(self.practice_days) + 1),
+            account_id=self._account_id,
+            time_zone=self._time_zone,
+            practiced_at=practiced_at,
+            recognized_at=recognized_at,
+        )
+        if any(
+            day.practice_date == practice_day.practice_date
+            for day in self.practice_days
+        ):
+            return
+
+        self.practice_days.append(practice_day)
+        self.profile.update_streak(
+            self._streak(practice_day.practice_date), updated_at=recognized_at
+        )
+
+    def _streak(self, today: date) -> PracticeStreak:
+        ordered = sorted(day.practice_date for day in self.practice_days)
+        longest = run = 1
+        for previous, following in pairwise(ordered):
+            run = run + 1 if (following - previous).days == 1 else 1
+            longest = max(longest, run)
+
+        current = 0
+        if ordered[-1] >= today - timedelta(days=1):
+            current = 1
+            while (
+                current < len(ordered)
+                and (ordered[-current] - ordered[-current - 1]).days == 1
+            ):
+                current += 1
+        return PracticeStreak(
+            current=current, longest=longest, latest_practice_date=ordered[-1]
+        )
+
+    def _next_grant_id(self) -> str:
+        return _seed_gamification_id('X', len(self.xp_grants) + 1)
+
+    def _grant(
+        self,
+        grant_id: str,
+        amount: int,
+        origin: XpOrigin,
+        fact_id: str,
+        *,
+        occurred_at: datetime,
+        granted_at: datetime,
+    ) -> None:
+        self.xp_grants.append(
+            XpGrant.create(
+                id=grant_id,
+                account_id=self._account_id,
+                fact_id=fact_id,
+                amount=amount,
+                origin=origin,
+                occurred_at=occurred_at,
+                granted_at=granted_at,
+            )
+        )
+        self.profile.add_xp(amount, granted_at=granted_at)
+        self._settle_achievements(occurred_at=occurred_at, granted_at=granted_at)
+
+    def _settle_achievements(
+        self, *, occurred_at: datetime, granted_at: datetime
+    ) -> None:
+        earned_ids = {earned.achievement_id for earned in self.earned_achievements}
+        unlocked: list[tuple[Achievement, str]] = []
+        for achievement in ACHIEVEMENT_CATALOG:
+            if (
+                not achievement.is_active
+                or achievement.id in earned_ids
+                or not self._is_satisfied(achievement)
+            ):
+                continue
+            earned = EarnedAchievement.create(
+                id=_seed_gamification_id('A', len(self.earned_achievements) + 1),
+                account_id=self._account_id,
                 achievement_id=achievement.id,
                 achievement_name=achievement.name,
                 criterion=achievement.criterion,
                 xp_reward=achievement.xp_reward,
-                achieved_at=achieved_at,
+                achieved_at=occurred_at,
                 granted_at=granted_at,
             )
-        )
-        xp_grants.append(
-            XpGrant.create(
-                id=_seed_gamification_id('X', index),
-                account_id=account_id,
-                fact_id=earned_id,
-                amount=achievement.xp_reward,
-                origin=XpOrigin(
+            self.earned_achievements.append(earned)
+            unlocked.append((achievement, earned.id))
+
+        for achievement, earned_id in unlocked:
+            self._grant(
+                self._next_grant_id(),
+                achievement.xp_reward,
+                XpOrigin(
                     source=XpSource.ACHIEVEMENT,
                     reference_id=achievement.id,
                     label=achievement.name,
                 ),
+                earned_id,
                 occurred_at=granted_at,
                 granted_at=granted_at,
             )
-        )
-        profile.add_xp(achievement.xp_reward, granted_at=granted_at)
 
-    profile.update_streak(
-        PracticeStreak(
-            current=len(_SEED_CURRENT_RUN_OFFSETS),
-            longest=len(_SEED_RECORD_RUN_OFFSETS),
-            latest_practice_date=practice_days[-1].practice_date,
-        ),
-        updated_at=now,
+    def _is_satisfied(self, achievement: Achievement) -> bool:
+        kind = achievement.criterion.kind
+        target = achievement.criterion.target
+        if kind is AchievementCriterionKind.LEVEL:
+            return self.profile.level >= target
+        if kind is AchievementCriterionKind.LONGEST_STREAK:
+            return self.profile.streak.longest >= target
+        milestone_kind = _SEED_ACHIEVEMENT_MILESTONES.get(kind)
+        if milestone_kind is None:
+            return False
+        rewarded = sum(
+            1
+            for milestone in self.rewarded_milestones
+            if milestone.kind is milestone_kind
+        )
+        return rewarded >= target
+
+
+def _historical_gamification_facts(
+    seed: DevelopmentSeed,
+) -> list[_SeedGamificationFact]:
+    """The Gamification facts the seeded Learning history already implies.
+
+    Every evaluated learning or review attempt earns Activity XP on its own
+    practice day, and each diagnosed Skill, mastered Competency and completed
+    Skill earns its milestone, dated when the seeded record says it happened.
+    """
+    skills = {skill.id: skill for skill in seed.skills}
+    competencies = {competency.id: competency for competency in seed.competencies}
+    activities = {activity.id: activity for activity in seed.activities}
+    experiences = {experience.id: experience for experience in seed.skill_experiences}
+    scores = {
+        evaluation.attempt_id: evaluation.score
+        for evaluation in seed.activity_evaluations
+        if evaluation.score is not None
+    }
+
+    facts: list[_SeedGamificationFact] = []
+    for attempt in seed.activity_attempts:
+        experience = experiences.get(attempt.skill_experience_id)
+        activity = activities.get(attempt.activity_id)
+        score = scores.get(attempt.id)
+        if (
+            attempt.kind is ActivityAttemptKind.DIAGNOSTIC
+            or experience is None
+            or activity is None
+            or score is None
+        ):
+            continue
+        facts.append(
+            _SeedActivityFact(
+                occurred_at=attempt.submitted_at,
+                attempt_id=attempt.id,
+                activity=activity,
+                score=score,
+                goal_id=experience.goal_id,
+                skill_experience_id=experience.id,
+            )
+        )
+
+    for experience in seed.skill_experiences:
+        skill = skills.get(experience.skill_id)
+        diagnosed_at = max(
+            (
+                attempt.submitted_at
+                for attempt in seed.activity_attempts
+                if attempt.skill_experience_id == experience.id
+                and attempt.kind is ActivityAttemptKind.DIAGNOSTIC
+            ),
+            default=None,
+        )
+        diagnosed_competencies = sum(
+            1
+            for competency in seed.competencies
+            if competency.skill_id == experience.skill_id
+        )
+        if (
+            skill is None
+            or experience.diagnostic_run_id is None
+            or diagnosed_at is None
+            or not diagnosed_competencies
+        ):
+            continue
+        facts.append(
+            _SeedMilestoneFact(
+                occurred_at=diagnosed_at,
+                kind=MilestoneKind.DIAGNOSIS,
+                subject_id=skill.id,
+                label=skill.name,
+                fact_id=experience.id,
+                diagnosed_competencies=diagnosed_competencies,
+            )
+        )
+
+    for progress in seed.competency_progresses:
+        competency = competencies.get(progress.competency_id)
+        if (
+            progress.status is not CompetencyProgressStatus.MASTERED
+            or progress.mastered_at is None
+            or competency is None
+        ):
+            continue
+        facts.append(
+            _SeedMilestoneFact(
+                occurred_at=progress.mastered_at,
+                kind=MilestoneKind.COMPETENCY_MASTERY,
+                subject_id=competency.id,
+                label=competency.name,
+                fact_id=progress.skill_experience_id,
+            )
+        )
+
+    for experience in seed.skill_experiences:
+        skill = skills.get(experience.skill_id)
+        if (
+            experience.status is not SkillExperienceStatus.COMPLETED
+            or experience.completed_at is None
+            or skill is None
+        ):
+            continue
+        facts.append(
+            _SeedMilestoneFact(
+                occurred_at=experience.completed_at,
+                kind=MilestoneKind.SKILL_COMPLETION,
+                subject_id=skill.id,
+                label=skill.name,
+                fact_id=experience.id,
+            )
+        )
+    return facts
+
+
+def _recent_gamification_facts(
+    seed: DevelopmentSeed, *, time_zone: str, now: datetime
+) -> list[_SeedGamificationFact]:
+    """Recent practice in the Skills being learned, relative to the seed's "today".
+
+    These evaluations exist only on the Gamification side: their attempt ids
+    are Gamification seed ids with no Learning attempt behind them, which
+    keeps the seeded Learning pages unchanged.
+    """
+    zone = ZoneInfo(time_zone)
+    today = now.astimezone(zone).date()
+    skill_by_competency = {
+        competency.id: competency.skill_id for competency in seed.competencies
+    }
+    attempted_activity_ids = {attempt.activity_id for attempt in seed.activity_attempts}
+    pools = tuple(
+        tuple(
+            (experience, activity)
+            for activity in seed.activities
+            if skill_by_competency.get(activity.competency_id) == experience.skill_id
+            and activity.activity_type is ActivityType.LEARNING
+            and activity.id not in attempted_activity_ids
+        )
+        for experience in seed.skill_experiences
+        if experience.status is SkillExperienceStatus.LEARNING
     )
-    return _GamificationSeed(
-        profile=profile,
-        practice_days=practice_days,
-        earned_achievements=tuple(earned_achievements),
-        xp_grants=tuple(xp_grants),
+    # Alternate between the Skills so the XP history mixes their Activities.
+    pool = tuple(
+        item
+        for round_items in zip_longest(*pools)
+        for item in round_items
+        if item is not None
+    )
+    evaluations: list[tuple[SkillExperience, Activity, Decimal]] = []
+    for index, (experience, activity) in enumerate(pool):
+        evaluations.append(
+            (
+                experience,
+                activity,
+                _SEED_FIRST_ATTEMPT_SCORES[index % len(_SEED_FIRST_ATTEMPT_SCORES)],
+            )
+        )
+        if index >= _SEED_RETRY_LAG:
+            retried_experience, retried_activity = pool[index - _SEED_RETRY_LAG]
+            evaluations.append((retried_experience, retried_activity, Decimal('100')))
+    evaluations.extend(
+        (experience, activity, Decimal('100'))
+        for experience, activity in pool[-_SEED_RETRY_LAG:]
+    )
+
+    offsets = sorted(
+        (
+            *_SEED_RECORD_RUN_OFFSETS,
+            *_SEED_SCATTERED_PRACTICE_OFFSETS,
+            *_SEED_CURRENT_RUN_OFFSETS,
+        ),
+        reverse=True,
+    )
+    # Every practice day evaluates at least one Activity; the remaining
+    # evaluations are spread evenly over the days.
+    extra = max(0, len(evaluations) - len(offsets))
+    facts: list[_SeedGamificationFact] = []
+    for day_index, offset in enumerate(offsets):
+        evening = datetime.combine(
+            today - timedelta(days=offset), time(19), tzinfo=zone
+        ).astimezone(UTC)
+        per_day = 1 + (
+            (day_index + 1) * extra // len(offsets) - day_index * extra // len(offsets)
+        )
+        for slot in range(per_day):
+            index = len(facts)
+            experience, activity, score = evaluations[index % len(evaluations)]
+            facts.append(
+                _SeedActivityFact(
+                    occurred_at=evening + timedelta(minutes=12 * slot),
+                    attempt_id=_seed_gamification_id('T', index + 1),
+                    activity=activity,
+                    score=score,
+                    goal_id=experience.goal_id,
+                    skill_experience_id=experience.id,
+                )
+            )
+    return facts
+
+
+def _with_gamification_seed(
+    seed: DevelopmentSeed, *, account_id: str, time_zone: str, now: datetime
+) -> DevelopmentSeed:
+    facts = sorted(
+        (
+            *_historical_gamification_facts(seed),
+            *_recent_gamification_facts(seed, time_zone=time_zone, now=now),
+        ),
+        key=lambda fact: fact.occurred_at,
+    )
+    ledger = _GamificationLedger(
+        account_id=account_id,
+        time_zone=time_zone,
+        created_at=min(SEED_CREATED_AT, facts[0].occurred_at),
+    )
+    for fact in facts:
+        ledger.recognize(fact)
+    ledger.finish(now)
+
+    return replace(
+        seed,
+        gamification_profiles=(ledger.profile,),
+        practice_days=tuple(ledger.practice_days),
+        earned_achievements=tuple(ledger.earned_achievements),
+        xp_grants=tuple(ledger.xp_grants),
+        rewarded_milestones=tuple(ledger.rewarded_milestones),
+        activity_xp_balances=tuple(ledger.activity_xp_balances.values()),
+        activity_xp_recognitions=tuple(ledger.activity_xp_recognitions),
     )
 
 
@@ -3448,10 +3940,7 @@ def build_development_seed(now: datetime | None = None) -> DevelopmentSeed:
     )
 
     mentor_sessions, mentor_messages = _build_mentor_seed()
-    gamification_seed = _build_gamification_seed(
-        account.id, SEED_ACCOUNT_TIME_ZONE, now or datetime.now(UTC)
-    )
-    return DevelopmentSeed(
+    seed = DevelopmentSeed(
         mentor_sessions=mentor_sessions,
         mentor_messages=mentor_messages,
         learner_memories=_build_learner_memories_seed(),
@@ -3562,10 +4051,18 @@ def build_development_seed(now: datetime | None = None) -> DevelopmentSeed:
         )
         + logic_evaluations
         + completed.activity_evaluations,
+        # Only the active Logic experience gets Concept evidence: the completed
+        # Skills read their starting point from their completion summary, and
+        # evidence would take precedence over it.
+        concept_observations=_choice_concept_observations(
+            logic_attempts, logic_evaluations
+        ),
         communications=communications,
         delivery_attempts=delivery_attempts,
-        gamification_profiles=(gamification_seed.profile,),
-        practice_days=gamification_seed.practice_days,
-        earned_achievements=gamification_seed.earned_achievements,
-        xp_grants=gamification_seed.xp_grants,
+    )
+    return _with_gamification_seed(
+        seed,
+        account_id=account.id,
+        time_zone=SEED_ACCOUNT_TIME_ZONE,
+        now=now or datetime.now(UTC),
     )

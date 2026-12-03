@@ -1,7 +1,10 @@
 from shifu.gamification.core.domain.entities import (
+    ActivityXpBalance,
+    ActivityXpRecognition,
     EarnedAchievement,
     GamificationProfile,
     PracticeDay,
+    RewardedMilestone,
     XpGrant,
 )
 from shifu.gamification.core.interfaces import (
@@ -66,6 +69,9 @@ class GamificationSeeder:
         practice_days: list[PracticeDay],
         earned_achievements: list[EarnedAchievement],
         xp_grants: list[XpGrant],
+        rewarded_milestones: list[RewardedMilestone],
+        activity_xp_balances: list[ActivityXpBalance],
+        activity_xp_recognitions: list[ActivityXpRecognition],
     ) -> None:
         for profile in profiles:
             self._profiles_repository.add(profile)
@@ -75,3 +81,9 @@ class GamificationSeeder:
             self._earned_achievements_repository.try_add(earned_achievement)
         for xp_grant in xp_grants:
             self._xp_grants_repository.add(xp_grant)
+        for milestone in rewarded_milestones:
+            self._rewarded_milestones_repository.try_add(milestone)
+        for balance in activity_xp_balances:
+            self._activity_xp_balances_repository.add(balance)
+        for recognition in activity_xp_recognitions:
+            self._activity_xp_recognitions_repository.try_add(recognition)
