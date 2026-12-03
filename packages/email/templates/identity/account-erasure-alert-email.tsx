@@ -1,6 +1,7 @@
 import { Heading, Text, render } from 'react-email'
 
 import { EmailLayout } from '../email-layout.js'
+import { HEADING_STYLE, TEXT_STYLE } from '../email-styles.js'
 
 export type AccountErasureAlertEmailProps = {
   erasureId: string
@@ -23,21 +24,6 @@ export const ACCOUNT_ERASURE_ALERT_TEXT = [
 ].join('\n')
 
 const ALERT_PREVIEW = 'Uma limpeza de dados de conta ultrapassou o prazo de 24 horas.'
-
-const HEADING_STYLE = {
-  color: '#1d1b18',
-  fontFamily: 'Georgia, Times New Roman, serif',
-  fontSize: '30px',
-  lineHeight: '36px',
-  margin: '0 0 20px',
-}
-
-const TEXT_STYLE = {
-  color: '#35312b',
-  fontSize: '16px',
-  lineHeight: '24px',
-  margin: '0 0 16px',
-}
 
 export const AccountErasureAlertEmail = ({
   erasureId,

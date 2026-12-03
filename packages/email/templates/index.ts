@@ -22,3 +22,24 @@ export {
   renderPasswordRecoveryEmail,
 } from './identity/password-recovery-email.js'
 export type { PasswordRecoveryEmailProps } from './identity/password-recovery-email.js'
+
+export {
+  GUARDIAN_AUTHORIZATION_REQUEST_SUBJECT,
+  GuardianAuthorizationRequestEmail,
+  renderGuardianAuthorizationRequestEmail,
+} from './identity/guardian-authorization-request-email.js'
+export type { GuardianAuthorizationRequestEmailProps } from './identity/guardian-authorization-request-email.js'
+
+export {
+  GUARDIAN_AUTHORIZATION_CONFIRMATION_SUBJECT,
+  GuardianAuthorizationConfirmationEmail,
+  renderGuardianAuthorizationConfirmationEmail,
+} from './identity/guardian-authorization-confirmation-email.js'
+export type { GuardianAuthorizationConfirmationEmailProps } from './identity/guardian-authorization-confirmation-email.js'
+
+export {
+  ACCOUNT_CLOSURE_NOTICE_SUBJECT,
+  AccountClosureNoticeEmail,
+  renderAccountClosureNoticeEmail,
+} from './identity/account-closure-notice-email.js'
+export type { AccountClosureNoticeEmailProps } from './identity/account-closure-notice-email.js'

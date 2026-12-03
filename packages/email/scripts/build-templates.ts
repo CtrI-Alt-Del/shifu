@@ -3,17 +3,26 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
+  ACCOUNT_CLOSURE_NOTICE_SUBJECT,
   ACCOUNT_ERASURE_ALERT_SUBJECT,
   ACCOUNT_ERASURE_ALERT_TEXT,
   ACCOUNT_CONFIRMATION_SUBJECT,
+  GUARDIAN_AUTHORIZATION_CONFIRMATION_SUBJECT,
+  GUARDIAN_AUTHORIZATION_REQUEST_SUBJECT,
   PASSWORD_RECOVERY_SUBJECT,
+  renderAccountClosureNoticeEmail,
   renderAccountErasureAlertEmail,
   renderAccountConfirmationEmail,
+  renderGuardianAuthorizationConfirmationEmail,
+  renderGuardianAuthorizationRequestEmail,
   renderPasswordRecoveryEmail,
 } from '../templates/index.js'
 import type {
+  AccountClosureNoticeEmailProps,
   AccountErasureAlertEmailProps,
   AccountConfirmationEmailProps,
+  GuardianAuthorizationConfirmationEmailProps,
+  GuardianAuthorizationRequestEmailProps,
   PasswordRecoveryEmailProps,
 } from '../templates/index.js'
 
@@ -77,6 +86,38 @@ const ACCOUNT_ERASURE_ALERT_PLACEHOLDER_VALUES: AccountErasureAlertEmailProps = 
   dueAt: '{{due_at}}',
 }
 
+const GUARDIAN_AUTHORIZATION_REQUEST_PLACEHOLDERS = [
+  { name: 'display_name', type: 'text' },
+  { name: 'action_url', type: 'url' },
+  { name: 'expires_at', type: 'text' },
+] as const
+
+const GUARDIAN_AUTHORIZATION_REQUEST_PLACEHOLDER_VALUES: GuardianAuthorizationRequestEmailProps =
+  {
+    actionUrl: '{{action_url}}',
+    displayName: '{{display_name}}',
+    expiresAt: '{{expires_at}}',
+  }
+
+const GUARDIAN_AUTHORIZATION_CONFIRMATION_PLACEHOLDERS = [
+  { name: 'display_name', type: 'text' },
+  { name: 'action_url', type: 'url' },
+] as const
+
+const GUARDIAN_AUTHORIZATION_CONFIRMATION_PLACEHOLDER_VALUES: GuardianAuthorizationConfirmationEmailProps =
+  {
+    actionUrl: '{{action_url}}',
+    displayName: '{{display_name}}',
+  }
+
+const ACCOUNT_CLOSURE_NOTICE_PLACEHOLDERS = [
+  { name: 'display_name', type: 'text' },
+] as const
+
+const ACCOUNT_CLOSURE_NOTICE_PLACEHOLDER_VALUES: AccountClosureNoticeEmailProps = {
+  displayName: '{{display_name}}',
+}
+
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, '..', '..')
 const OUTPUT_DIRECTORY = resolve(
@@ -107,6 +148,34 @@ const TEMPLATES: readonly TemplateDefinition[] = [
     subject: PASSWORD_RECOVERY_SUBJECT,
     placeholders: PASSWORD_RECOVERY_PLACEHOLDERS,
     render: () => renderPasswordRecoveryEmail(PASSWORD_RECOVERY_PLACEHOLDER_VALUES),
+  },
+  {
+    template: 'guardian-authorization-request',
+    version: 1,
+    subject: GUARDIAN_AUTHORIZATION_REQUEST_SUBJECT,
+    placeholders: GUARDIAN_AUTHORIZATION_REQUEST_PLACEHOLDERS,
+    render: () =>
+      renderGuardianAuthorizationRequestEmail(
+        GUARDIAN_AUTHORIZATION_REQUEST_PLACEHOLDER_VALUES,
+      ),
+  },
+  {
+    template: 'guardian-authorization-confirmation',
+    version: 1,
+    subject: GUARDIAN_AUTHORIZATION_CONFIRMATION_SUBJECT,
+    placeholders: GUARDIAN_AUTHORIZATION_CONFIRMATION_PLACEHOLDERS,
+    render: () =>
+      renderGuardianAuthorizationConfirmationEmail(
+        GUARDIAN_AUTHORIZATION_CONFIRMATION_PLACEHOLDER_VALUES,
+      ),
+  },
+  {
+    template: 'account-closure-notice',
+    version: 1,
+    subject: ACCOUNT_CLOSURE_NOTICE_SUBJECT,
+    placeholders: ACCOUNT_CLOSURE_NOTICE_PLACEHOLDERS,
+    render: () =>
+      renderAccountClosureNoticeEmail(ACCOUNT_CLOSURE_NOTICE_PLACEHOLDER_VALUES),
   },
 ]
 

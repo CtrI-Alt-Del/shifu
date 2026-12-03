@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react'
 import { Body, Container, Head, Hr, Html, Preview, Section, Text } from 'react-email'
 
+import {
+  BODY_STYLE,
+  BRAND_MARK_STYLE,
+  BRAND_STYLE,
+  CARD_STYLE,
+  DIVIDER_STYLE,
+  FOOTER_STYLE,
+} from './email-styles.js'
+
 export type EmailLayoutProps = {
   children: ReactNode
+  footer?: string
   preview: string
-}
-
-const BODY_STYLE = {
-  backgroundColor: '#f6f4ef',
-  color: '#1d1b18',
-  fontFamily: 'Arial, Helvetica, sans-serif',
-  margin: '0',
-  padding: '32px 16px',
 }
 
 const CONTAINER_STYLE = {
@@ -20,35 +22,14 @@ const CONTAINER_STYLE = {
   width: '100%',
 }
 
-const CARD_STYLE = {
-  backgroundColor: '#ffffff',
-  border: '1px solid #e4e0d7',
-  borderRadius: '12px',
-  padding: '36px 32px',
-}
+const DEFAULT_FOOTER =
+  'Esta é uma mensagem automática do Shifu. Se você não solicitou esta ação, ignore este e-mail.'
 
-const BRAND_STYLE = {
-  color: '#1d1b18',
-  fontFamily: 'Georgia, Times New Roman, serif',
-  fontSize: '24px',
-  fontWeight: '700',
-  letterSpacing: '-0.02em',
-  margin: '0 0 28px',
-}
-
-const DIVIDER_STYLE = {
-  borderColor: '#e4e0d7',
-  margin: '28px 0 20px',
-}
-
-const FOOTER_STYLE = {
-  color: '#5f5b54',
-  fontSize: '12px',
-  lineHeight: '18px',
-  margin: '0',
-}
-
-export const EmailLayout = ({ preview, children }: EmailLayoutProps) => {
+export const EmailLayout = ({
+  preview,
+  children,
+  footer = DEFAULT_FOOTER,
+}: EmailLayoutProps) => {
   return (
     <Html lang='pt-BR' dir='ltr'>
       <Head />
@@ -56,13 +37,15 @@ export const EmailLayout = ({ preview, children }: EmailLayoutProps) => {
       <Body lang='pt-BR' dir='ltr' style={BODY_STYLE}>
         <Container style={CONTAINER_STYLE}>
           <Section style={CARD_STYLE}>
-            <Text style={BRAND_STYLE}>Shifu</Text>
+            <Text style={BRAND_STYLE}>
+              <span lang='zh-Hant' style={BRAND_MARK_STYLE}>
+                師父
+              </span>{' '}
+              Shifu
+            </Text>
             {children}
             <Hr style={DIVIDER_STYLE} />
-            <Text style={FOOTER_STYLE}>
-              Esta é uma mensagem automática do Shifu. Se você não solicitou esta ação,
-              ignore este e-mail.
-            </Text>
+            <Text style={FOOTER_STYLE}>{footer}</Text>
           </Section>
         </Container>
       </Body>
