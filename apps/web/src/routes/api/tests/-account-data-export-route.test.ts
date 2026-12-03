@@ -3,13 +3,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RestError } from '@/core/errors/rest-error'
 import { RestResponse } from '@/core/shared/responses/rest-response'
-import {
-  ACCOUNT_DATA_EXPORT_MEDIA_TYPE,
-  AccountDataExportServerProvider,
-} from '../account-data-export-server-provider'
+import { Route } from '../identity/account-data-export'
 
-const getCurrentAccess = vi.fn()
-const exportAccountData = vi.fn()
+const { getCurrentAccess, exportAccountData, mocks } = vi.hoisted(() => ({
+  getCurrentAccess: vi.fn(),
+  exportAccountData: vi.fn(),
+  mocks: { routeOptions: null as unknown },
+}))
+
+const ACCOUNT_DATA_EXPORT_MEDIA_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+vi.mock('@tanstack/react-router', () => ({
+  createFileRoute: vi.fn(() => (options: unknown) => {
+    mocks.routeOptions = options
+    return { options }
+  }),
+}))
 
 vi.mock('@/provision/auth/better-auth/better-auth-provider', () => ({
   getBetterAuthProvider: () => ({ getCurrentAccess }),
@@ -26,13 +36,27 @@ vi.mock('@/constants/server-env', () => ({
 
 const request = () => new Request('http://web.test/api/identity/account-data-export')
 
-describe('AccountDataExportServerProvider', () => {
+type AccountDataExportRouteOptions = {
+  server: {
+    handlers: {
+      GET: (input: { request: Request; context?: undefined }) => Promise<Response>
+    }
+  }
+}
+
+const download = () =>
+  (mocks.routeOptions as AccountDataExportRouteOptions).server.handlers.GET({
+    request: request(),
+  })
+
+describe('Account data export route', () => {
   beforeEach(() => {
     getCurrentAccess.mockReset()
     exportAccountData.mockReset()
   })
 
   it('streams the spreadsheet with a safe file name and no caching', async () => {
+    expect(Route).toBeDefined()
     getCurrentAccess.mockResolvedValue({ accessToken: 'token-a' })
     exportAccountData.mockResolvedValue(
       new RestResponse<Blob>({
@@ -45,9 +69,7 @@ describe('AccountDataExportServerProvider', () => {
       }),
     )
 
-    const response = await AccountDataExportServerProvider().handleAccountDataExport(
-      request(),
-    )
+    const response = await download()
 
     expect(exportAccountData).toHaveBeenCalledWith('token-a', expect.anything())
     expect(response.status).toBe(200)
@@ -69,9 +91,7 @@ describe('AccountDataExportServerProvider', () => {
       }),
     )
 
-    const response = await AccountDataExportServerProvider().handleAccountDataExport(
-      request(),
-    )
+    const response = await download()
 
     expect(response.headers.get('Content-Disposition')).toBe(
       'attachment; filename="shifu-meus-dados.xlsx"',
@@ -81,9 +101,7 @@ describe('AccountDataExportServerProvider', () => {
   it('answers 401 without calling the server when there is no session', async () => {
     getCurrentAccess.mockResolvedValue(null)
 
-    const response = await AccountDataExportServerProvider().handleAccountDataExport(
-      request(),
-    )
+    const response = await download()
 
     expect(response.status).toBe(401)
     expect(exportAccountData).not.toHaveBeenCalled()
@@ -93,9 +111,7 @@ describe('AccountDataExportServerProvider', () => {
     getCurrentAccess.mockResolvedValue({ accessToken: 'token-a' })
     exportAccountData.mockRejectedValue(new Error('boom'))
 
-    const response = await AccountDataExportServerProvider().handleAccountDataExport(
-      request(),
-    )
+    const response = await download()
 
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual({
@@ -107,9 +123,7 @@ describe('AccountDataExportServerProvider', () => {
     getCurrentAccess.mockResolvedValue({ accessToken: 'token-a' })
     exportAccountData.mockRejectedValue(new RestError('Sessão inválida.', 401))
 
-    const response = await AccountDataExportServerProvider().handleAccountDataExport(
-      request(),
-    )
+    const response = await download()
 
     expect(response.status).toBe(401)
   })
