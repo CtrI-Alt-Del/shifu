@@ -84,9 +84,15 @@ shell = "if [ -f .env.local ]; then uv run --env-file .env.local alembic stamp h
 shell = "if [ -f .env.local ]; then uv run --env-file .env.local alembic current; else uv run alembic current; fi"
 
 # The Mentor and planner indexes are bound to the catalog the seed writes,
-# so a reseed always rebuilds them.
+# so a reseed always rebuilds them. The planner also reads word vectors only
+# from the local cache, so the seed downloads them when they are missing.
 [tool.poe.tasks."db:seed"]
-sequence = ["db:seed:data", "db:index:mentor", "db:index:planning"]
+sequence = [
+    "db:seed:data",
+    "db:index:mentor",
+    "db:index:planning",
+    "planner:word-vectors",
+]
 
 [tool.poe.tasks."db:seed:data"]
 cmd = "uv run --env-file .env.local python -m shifu.shared.database.seed"

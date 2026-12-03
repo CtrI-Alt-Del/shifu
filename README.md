@@ -127,7 +127,9 @@ Requisitos: Node.js 24.20.0, pnpm, Python 3.13.5, uv e Docker com Docker Compose
    ```
 
    O `db:seed` apaga os dados da aplicação e só roda em modo local. Em seguida,
-   ele reconstrói os índices do Mentor e do planejador. Reinicie a API depois.
+   ele reconstrói os índices do Mentor e do planejador e baixa os vetores de
+   palavras do planejador, caso ainda não estejam no computador. Reinicie a API
+   depois.
 
 5. Inicie o servidor em `apps/server`. Ele responde em `http://localhost:7777`:
 
