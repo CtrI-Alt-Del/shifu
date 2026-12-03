@@ -614,6 +614,28 @@ class TestPrepareMentorResponseUseCase(_PrepareSubjectSetup):
         assert prepared is not None
         assert self.context_provider.read.call_args.args[1] == expected
 
+    def test_should_prefer_the_screen_objective_over_the_previous_answer(
+        self,
+    ) -> None:
+        hint = MentorContextHint(goal_id='01J7N3V8WX8Y6QKR4A5C6D7E8H')
+        queued = replace(self.attempt, context_hint=hint)
+        self.repositories.mentor_response_attempts.find_by_id_for_update.return_value = queued
+        self.repositories.mentor_messages.find_all.return_value = (
+            replace(self.message, content='em qual atividade estou agora?'),
+        )
+        self.repositories.mentor_response_attempts.find_continuity.return_value = (
+            '01J7N3V8WX8Y6QKR4A5C6D7E8F',
+        )
+
+        prepared = self.subject.execute('attempt', 'owner')
+
+        assert prepared is not None
+        assert self.context_provider.read.call_args.args[1] == ()
+        assert (
+            self.context_provider.read.call_args.kwargs['goal_id']
+            == '01J7N3V8WX8Y6QKR4A5C6D7E8H'
+        )
+
     @pytest.mark.parametrize(
         'continuity',
         [

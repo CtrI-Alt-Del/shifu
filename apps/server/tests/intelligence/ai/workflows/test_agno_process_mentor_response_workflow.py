@@ -137,6 +137,9 @@ from shifu.learning.core.use_cases.get_choice_activity_use_case import (
 from shifu.learning.core.use_cases.get_competency_detail_use_case import (
     GetCompetencyDetailUseCase,
 )
+from shifu.learning.core.use_cases.get_material_detail_use_case import (
+    GetMaterialDetailUseCase,
+)
 from shifu.learning.database.sqlalchemy import SqlalchemyLearningDatabase
 from shifu.learning.providers.learning_mentor_context_provider import (
     LearningMentorContextProvider,
@@ -509,6 +512,9 @@ class Harness:
             catalog,
             GetCompetencyDetailUseCase(learning, content),
             GetChoiceActivityUseCase(learning, content),
+            GetMaterialDetailUseCase(
+                GetCompetencyDetailUseCase(learning, content), content
+            ),
         )
         self.context.read.side_effect = provider.read
         self.catalog.read_projection.side_effect = catalog.read_projection
@@ -2200,3 +2206,91 @@ class TestAgnoProcessMentorResponseWorkflowActivityOnScreen:
         progress_harness.route.route.assert_not_called()
         assert progress_harness.status(screen.attempt_id) is MentorResponseStatus.FAILED
         progress_harness.assert_no_model_call()
+
+
+class TestAgnoProcessMentorResponseWorkflowMaterialOnScreen:
+    def test_names_and_reads_the_material_open_on_screen_only_when_one_is_open(
+        self, progress_harness: Harness
+    ) -> None:
+        screen = seed_activity_on_screen(progress_harness)
+        competency_hint = {
+            key: value
+            for key, value in screen.context_hint.items()
+            if key != 'activity_id'
+        }
+        screen.context_hint = competency_hint
+
+        facts = screen.facts_of_the_next_question()
+
+        assert all(
+            key not in {'current_material', 'current_material_content'}
+            for key, _ in facts
+        )
+        material_id, title = next(
+            value.split(': ', 1) for key, value in facts if key == 'eligible_materials'
+        )
+        material = next(
+            item
+            for item in build_development_seed().materials
+            if item.id == material_id
+        )
+
+        screen.context_hint = {**competency_hint, 'material_id': material_id}
+        facts = screen.facts_of_the_next_question()
+
+        assert [value for key, value in facts if key == 'current_material'] == [title]
+        assert [value for key, value in facts if key == 'current_material_content'] == [
+            material.content
+        ]
+
+    def test_never_reads_a_material_whose_competency_is_not_released(
+        self, progress_harness: Harness
+    ) -> None:
+        screen = seed_activity_on_screen(progress_harness, released=False)
+        material_id = next(
+            item.id
+            for item in build_development_seed().materials
+            if item.skill_id == SEED_ADAPTIVE_LAB_SKILL_ID
+        )
+        screen.context_hint = {
+            **{
+                key: value
+                for key, value in screen.context_hint.items()
+                if key != 'activity_id'
+            },
+            'material_id': material_id,
+        }
+
+        facts = screen.facts_of_the_next_question()
+
+        # The page hint is refused while the context is read, before any answer.
+        assert facts == []
+        assert progress_harness.status(screen.attempt_id) is MentorResponseStatus.FAILED
+        progress_harness.assert_no_model_call()
+
+
+class TestAgnoProcessMentorResponseWorkflowPageLinks:
+    def test_gives_the_mentor_links_only_to_the_items_it_may_open(
+        self, progress_harness: Harness
+    ) -> None:
+        screen = seed_activity_on_screen(progress_harness)
+        hint = screen.context_hint
+        competency_path = (
+            f'/learning/goals/{hint["goal_id"]}/skills/{hint["skill_id"]}'
+            f'/competencies/{hint["competency_id"]}'
+        )
+
+        facts = screen.facts_of_the_next_question()
+
+        links = [value for key, value in facts if key == 'page_links']
+        paths = [value.rsplit(': ', 1)[1] for value in links]
+        assert f'/learning/goals/{hint["goal_id"]}' in paths
+        assert competency_path in paths
+        assert f'{competency_path}/activities/{hint["activity_id"]}' in paths
+        material_id, title = next(
+            value.split(': ', 1) for key, value in facts if key == 'eligible_materials'
+        )
+        assert f'Material {title}: {competency_path}/materials/{material_id}' in links
+        assert all(
+            path.startswith(f'/learning/goals/{hint["goal_id"]}') for path in paths
+        )

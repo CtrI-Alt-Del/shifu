@@ -121,6 +121,9 @@ from shifu.learning.core.use_cases.get_choice_activity_use_case import (
 from shifu.learning.core.use_cases.get_competency_detail_use_case import (
     GetCompetencyDetailUseCase,
 )
+from shifu.learning.core.use_cases.get_material_detail_use_case import (
+    GetMaterialDetailUseCase,
+)
 from shifu.learning.database.sqlalchemy import SqlalchemyLearningDatabase
 from shifu.learning.messaging.inngest import LearningInngestMessaging
 from shifu.learning.core.domain.events import MentorSkillActionResolvedEvent
@@ -416,6 +419,12 @@ class FastAPIApp:
                     ),
                     GetChoiceActivityUseCase(
                         learning_database, curriculum_content_provider
+                    ),
+                    GetMaterialDetailUseCase(
+                        GetCompetencyDetailUseCase(
+                            learning_database, curriculum_content_provider
+                        ),
+                        curriculum_content_provider,
                     ),
                 ),
                 GamificationMentorFactsProvider(

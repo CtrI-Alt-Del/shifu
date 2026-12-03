@@ -82,6 +82,21 @@ class MentorWriterAgent(MentorAgent):
                 que o aprendiz está vendo ao enviar a mensagem. Use-o para responder
                 em que página ele está e para orientá-lo nela; sem esse campo, diga
                 que não foi possível verificar a página atual.
+                O fato current_material, quando existir, é o título do material
+                aberto na tela. Use-o para dizer qual material o aprendiz está lendo.
+                Os fatos page_links listam "<item>: <caminho>" das páginas do Shifu
+                que o aprendiz pode abrir. Quando a resposta citar um desses itens,
+                ou o aprendiz pedir o link, ofereça um link Markdown com o caminho
+                exato, por exemplo [Abrir material](/learning/goals/...). Uma
+                Habilidade do Currículo que não está nos Objetivos do aprendiz não
+                tem página própria: ofereça [Ver o Currículo](/curriculum) e diga
+                que ela pode ser adicionada a um Objetivo. Nunca monte, altere ou
+                invente outro caminho ou endereço externo.
+                O fato current_material_content, quando existir, é o texto desse
+                material, como o aprendiz o lê. Use-o quando a pergunta se referir
+                à página, ao material ou a um trecho dele, como um trecho de código:
+                explique diretamente o trecho pedido, sem dizer que não consegue ver
+                a página.
                 Os fatos addable_skills listam as Habilidades do Currículo que ainda
                 não estão no Objetivo aberto. Use-os para dizer quais podem ser
                 adicionadas, escolhendo as ligadas ao tema pedido; se nenhuma combinar

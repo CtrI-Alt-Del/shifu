@@ -12,6 +12,7 @@ MENTOR_PAGE_LABELS: Final[dict[str, str]] = {
     'learningSkill': 'Página de uma Habilidade',
     'learningGoalSkillsAdd': 'Adição de Habilidades a um Objetivo',
     'learningCompetency': 'Página de uma Competência',
+    'learningMaterial': 'Material de estudo de uma Competência',
     'learningActivity': 'Atividade',
     'learningAttempt': 'Resultado de uma tentativa de Atividade',
     'learningDiagnosticResult': 'Resultado do diagnóstico de uma Habilidade',

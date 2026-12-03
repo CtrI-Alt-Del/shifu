@@ -32,6 +32,9 @@ class TestMentorPageLabel:
     def test_should_translate_only_known_pages(self) -> None:
         assert all(label.strip() for label in MENTOR_PAGE_LABELS.values())
         assert mentor_page_label('gamification') == 'Progresso'
+        assert mentor_page_label('learningMaterial') == (
+            'Material de estudo de uma Competência'
+        )
         assert mentor_page_label('unknown') is None
         assert mentor_page_label(None) is None
 

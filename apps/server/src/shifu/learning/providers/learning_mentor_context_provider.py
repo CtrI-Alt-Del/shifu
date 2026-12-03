@@ -6,6 +6,9 @@ from shifu.learning.core.domain.structures.competency_material_detail import (
 from shifu.learning.core.domain.structures.available_competency_detail import (
     AvailableCompetencyDetail,
 )
+from shifu.learning.core.domain.structures.available_material_detail import (
+    AvailableMaterialDetail,
+)
 from shifu.learning.core.domain.errors import CompetencyDetailNotFoundError
 from shifu.learning.core.interfaces import LearningDatabase
 from shifu.learning.core.use_cases.get_choice_activity_use_case import (
@@ -17,6 +20,9 @@ from shifu.learning.providers.mentor_activity_question_facts import (
 from shifu.shared.core.domain.errors import ConflictError, NotFoundError
 from shifu.learning.core.use_cases.get_competency_detail_use_case import (
     GetCompetencyDetailUseCase,
+)
+from shifu.learning.core.use_cases.get_material_detail_use_case import (
+    GetMaterialDetailUseCase,
 )
 from shifu.shared.core.domain.structures import (
     MentorCatalogEntry,
@@ -43,6 +49,15 @@ def _count_label(count: int, singular: str, plural: str) -> str:
 _ADDABLE_SKILLS_LIMIT = 120
 
 
+def _page_link(label: str, *segments: str) -> tuple[str, str]:
+    """A link the Mentor may offer: an authorized item and its application path."""
+    return ('page_links', f'{label}: /learning/goals/{"/".join(segments)}')
+
+
+# Well above the longest released material; a longer one is cut, never dropped.
+_MATERIAL_CONTENT_LIMIT = 12_000
+
+
 class LearningMentorContextProvider:
     """Expose current owned facts and Learning's released content, never answer keys."""
 
@@ -52,11 +67,13 @@ class LearningMentorContextProvider:
         catalog: MentorCatalogProvider,
         competency_detail: GetCompetencyDetailUseCase,
         activity_detail: GetChoiceActivityUseCase | None = None,
+        material_detail: GetMaterialDetailUseCase | None = None,
     ) -> None:
         self._database = database
         self._catalog = catalog
         self._competency_detail = competency_detail
         self._activity_detail = activity_detail
+        self._material_detail = material_detail
 
     def read(
         self,
@@ -159,6 +176,13 @@ class LearningMentorContextProvider:
             )
             facts += (
                 ('progress_summary', f'Habilidade: {self._status_label(status.value)}'),
+                _page_link(f'Objetivo {goal.title}', goal.id),
+                _page_link(
+                    f'Habilidade {self._skill_name(names, experience.skill_id)}',
+                    goal.id,
+                    'skills',
+                    experience.skill_id,
+                ),
             )
             experience_id = experience.id
         allowed, current_facts = (
@@ -171,7 +195,7 @@ class LearningMentorContextProvider:
             if status
             in {SkillExperienceStatus.DIAGNOSING, SkillExperienceStatus.NOT_STARTED}
             else self._eligible_entries(
-                account_id, goal.id, experience.skill_id, selected
+                account_id, goal.id, experience.skill_id, selected, material_id
             )
         )
         facts += current_facts
@@ -185,6 +209,15 @@ class LearningMentorContextProvider:
             status,
             competency_id,
             activity_id,
+            allowed,
+        )
+        facts += self.current_material_content_facts(
+            account_id,
+            goal.id,
+            experience.skill_id,
+            status,
+            competency_id,
+            material_id,
             allowed,
         )
         resolved = tuple(
@@ -232,6 +265,38 @@ class LearningMentorContextProvider:
         if detail.is_diagnostic:
             return ()
         return activity_question_facts(detail)
+
+    def current_material_content_facts(
+        self,
+        account_id: str,
+        goal_id: str,
+        skill_id: str,
+        status: SkillExperienceStatus,
+        competency_id: str | None,
+        material_id: str | None,
+        allowed: tuple[str, ...],
+    ) -> tuple[tuple[str, str], ...]:
+        """The text of the released material on screen, as the learner reads it."""
+        if (
+            self._material_detail is None
+            or status is SkillExperienceStatus.DIAGNOSING
+            or competency_id is None
+            or material_id is None
+            or material_id not in allowed
+        ):
+            return ()
+        try:
+            detail = self._material_detail.execute(
+                account_id, goal_id, skill_id, competency_id, material_id
+            )
+        except (NotFoundError, ConflictError):
+            return ()
+        if not isinstance(detail, AvailableMaterialDetail):
+            return ()
+        content = detail.content
+        if len(content) > _MATERIAL_CONTENT_LIMIT:
+            content = f'{content[:_MATERIAL_CONTENT_LIMIT]} […]'
+        return (('current_material_content', content),)
 
     @staticmethod
     def _bounded(values: list[str]) -> list[str]:
@@ -291,9 +356,20 @@ class LearningMentorContextProvider:
             f'{self._skill_name(names, item.skill_id)}: {self._status_label(item.status.value)}'
             for item in experiences
         ] or ['Este Objetivo ainda não tem Habilidades.']
+        links = [
+            _page_link(
+                f'Habilidade {self._skill_name(names, item.skill_id)}',
+                goal.id,
+                'skills',
+                item.skill_id,
+            )
+            for item in experiences[:_LIST_LIMIT]
+        ]
         return (
             ('goal_progress_title', goal.title),
             *(('goal_skill_status', value) for value in self._bounded(lines)),
+            _page_link(f'Objetivo {goal.title}', goal.id),
+            *links,
         )
 
     @staticmethod
@@ -361,6 +437,7 @@ class LearningMentorContextProvider:
         goal_id: str,
         skill_id: str,
         entries: tuple[MentorCatalogEntry, ...],
+        material_id: str | None = None,
     ) -> tuple[tuple[str, ...], tuple[tuple[str, str], ...]]:
         facts: list[tuple[str, str]] = []
         allowed = {entry.reference_id for entry in entries if entry.kind == 'skill'}
@@ -377,6 +454,16 @@ class LearningMentorContextProvider:
                 str(detail.progress) if detail.progress is not None else 'desconhecido'
             )
             coverage = 'completa' if detail.coverage_complete else 'parcial'
+            competency_path = (
+                goal_id,
+                'skills',
+                skill_id,
+                'competencies',
+                entry.reference_id,
+            )
+            facts.append(
+                _page_link(f'Competência {detail.competency_name}', *competency_path)
+            )
             facts.append(
                 (
                     'progress_summary',
@@ -387,9 +474,27 @@ class LearningMentorContextProvider:
                 if isinstance(item, CompetencyMaterialDetail):
                     allowed.add(item.id)
                     facts.append(('eligible_materials', f'{item.id}: {item.title}'))
+                    facts.append(
+                        _page_link(
+                            f'Material {item.title}',
+                            *competency_path,
+                            'materials',
+                            item.id,
+                        )
+                    )
+                    if item.id == material_id:
+                        facts.append(('current_material', item.title))
                 elif item.activity_type == 'learning':
                     allowed.add(item.id)
                     facts.append(('activities', f'{item.id}: {item.title}'))
+                    facts.append(
+                        _page_link(
+                            f'Atividade {item.title}',
+                            *competency_path,
+                            'activities',
+                            item.id,
+                        )
+                    )
                     if item.latest_score is not None:
                         facts.append(
                             (

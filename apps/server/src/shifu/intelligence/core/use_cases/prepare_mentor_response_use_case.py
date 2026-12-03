@@ -191,8 +191,13 @@ class PrepareMentorResponseUseCase:
                 re.findall(r'\b[0-7][0-9A-HJKMNP-TV-Z]{25}\b', learner.content)
             )
         )
+        # The screen the learner is on now outranks the previous answer's context.
+        on_screen_goal = (
+            attempt.context_hint is not None
+            and attempt.context_hint.goal_id is not None
+        )
         references, ordinal_clarification = self._continuity_references(
-            learner.content, explicit, continuity
+            learner.content, explicit, continuity, on_screen_goal
         )
         context = self._context_provider.read(attempt.account_id, references, **hints)
         context, named_clarification, curriculum_topics = self._resolve_named_context(
@@ -600,7 +605,10 @@ class PrepareMentorResponseUseCase:
 
     @staticmethod
     def _continuity_references(
-        content: str, explicit: tuple[str, ...], continuity: tuple[str, ...]
+        content: str,
+        explicit: tuple[str, ...],
+        continuity: tuple[str, ...],
+        on_screen_goal: bool = False,
     ) -> tuple[tuple[str, ...], str | None]:
         if explicit:
             return explicit, None
@@ -623,6 +631,8 @@ class PrepareMentorResponseUseCase:
             )
         )
         if not ordinals:
+            if on_screen_goal:
+                return (), None
             return tuple(
                 value for value in continuity if not value.startswith('proposal:')
             ), None
