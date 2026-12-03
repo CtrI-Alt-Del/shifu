@@ -1,9 +1,17 @@
+import asyncio
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from io import BytesIO
+from threading import Event, Thread
+from time import monotonic, sleep
 
+from httpx import ASGITransport, AsyncClient
 from openpyxl import load_workbook
 from openpyxl.workbook.workbook import Workbook
 
+import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from shifu.communication.database.sqlalchemy.models import PushSubscriptionModel
@@ -12,6 +20,9 @@ from shifu.identity.core.domain.enums import AccountAgeRange, GuardianConsentSta
 from shifu.identity.pipes import IdentityPipe
 from shifu.intelligence.database.sqlalchemy.models import LearnerMemoryModel
 from shifu.learning.database.sqlalchemy.models import GoalModel
+from shifu.shared.database.sqlalchemy.account_activity_scope import (
+    AccountActivityScope,
+)
 from tests.fixtures.account_security_fixture import AccountSecurityFixture
 
 URL = '/identity/accounts/me/data-export'
@@ -255,3 +266,83 @@ class TestExportAccountDataController:
         assert message.value == '=HYPERLINK("http://evil.test")'
         assert workbook['Mensagens com o Mentor']['B2'].value == 'learner'
         assert workbook['Tentativas']['A2'].value == '{"choice": ["a", "b"]}'
+
+
+@contextmanager
+def _account_closing(fixture: AccountSecurityFixture) -> Generator[Event]:
+    """Hold the account's exclusive lock, as a closure does, until released."""
+    held, release = Event(), Event()
+
+    def hold() -> None:
+        with AccountActivityScope.exclusive(fixture.engine, fixture.account.id):
+            held.set()
+            release.wait(timeout=30)
+
+    holder = Thread(target=hold)
+    holder.start()
+    try:
+        assert held.wait(timeout=10)
+        yield release
+    finally:
+        release.set()
+        holder.join(timeout=10)
+
+
+def _wait_until_a_request_queues_for_the_lock(
+    fixture: AccountSecurityFixture,
+) -> None:
+    deadline = monotonic() + 4
+    with fixture.engine.connect() as connection:
+        while not connection.scalar(
+            text(
+                'SELECT count(*) FROM pg_locks '
+                "WHERE locktype = 'advisory' AND NOT granted"
+            )
+        ):
+            assert monotonic() < deadline, 'the request never queued for the lock'
+            sleep(0.02)
+
+
+class TestExportAccountDataControllerCancellation:
+    @pytest.mark.parametrize('cancellations', [1, 3])
+    def test_should_finish_the_lock_work_before_ending_a_cancelled_request(
+        self, account_security: AccountSecurityFixture, cancellations: int
+    ) -> None:
+        fixture = account_security
+
+        async def cancel_while_waiting(release: Event) -> None:
+            async with AsyncClient(
+                transport=ASGITransport(app=fixture.app),
+                base_url='http://test',
+                headers={**fixture.client.headers, **fixture.headers()},
+            ) as http:
+                request = asyncio.create_task(http.get(URL))
+                started = monotonic()
+                # Poll the database off the event loop so the request progresses.
+                await asyncio.to_thread(
+                    _wait_until_a_request_queues_for_the_lock, fixture
+                )
+                for _ in range(cancellations):
+                    request.cancel()
+                    await asyncio.sleep(0.05)
+
+                assert not request.done(), 'the lock work was abandoned'
+                # Cancelling must neither drop the queued work nor block the loop
+                # until the database gives up on the lock (five seconds).
+                await asyncio.to_thread(
+                    _wait_until_a_request_queues_for_the_lock, fixture
+                )
+                assert monotonic() - started < 3, 'the event loop was blocked'
+                release.set()
+                with pytest.raises(asyncio.CancelledError):
+                    await request
+
+        with _account_closing(fixture) as release:
+            # The application's own event loop, as a real request uses.
+            portal = fixture.client.portal
+            assert portal is not None
+            portal.call(cancel_while_waiting, release)
+
+        # The cancelled request released what it acquired: closure can proceed.
+        with AccountActivityScope.exclusive(fixture.engine, fixture.account.id):
+            pass
