@@ -1,6 +1,6 @@
 ---
 title: SHIFU-137 — faixa de idade e consentimento do responsável evaluation
-status: ready
+status: in_progress
 spec: ./spec.md
 last_updated_at: 2026-12-03
 ---
@@ -15,7 +15,7 @@ last_updated_at: 2026-12-03
 | Manual checks | 1/1 passed (VM-01, EV-16 and EV-23) |
 | Visual checks | Not applicable (Spec: no screen design changes) |
 | Independent review | Revision 2: PASS (ACH-16..ACH-18). Later changes: PASS after corrections (EV-29, EV-31) |
-| Blockers | None |
+| Blockers | A required check of the pull request fails on web new-code coverage; the check itself is its record |
 | Candidate | `feat/shifu-137` from `cf11f1ec`, 2026-12-03; contract revision 3 |
 
 # Progress
@@ -123,7 +123,6 @@ Visual obligations: none. Manual obligations: one journey, VM-01.
 | ACH-25 | A display name containing a pattern like `{{x}}` makes the e-mail renderer fail. The renderer behavior predates this delivery; the new messages inherit it. Whether sign-up rejects such names was not checked. | Low, pre-existing | RF-18 | Open; follow-up task suggested. |
 | ACH-26 | Coverage removed with ACH-13. Restored on user request (EV-33): the Mentor receives no verified results or correction texts, and no questions while diagnosing or for an unreleased activity; a cancelled request finishes its account lock work, also when cancelled repeatedly; no extra trusted origin in production or for a public host. Still without a test: question descriptions other than ordering, hidden results other than a verified ordering, the not-found or conflict path of the activity read, addable skill facts, a lock work error after cancellation, action request negations and questions, the Langfuse eval publisher, activity lists without IDs, hint and screen question routing, product name, accents and the action label validator. The moved workbook cases use a fake export provider. | Medium, remaining gaps | EV-33 | Security and privacy items restored; the rest accepted with the user decision. |
 | ACH-27 | `_wait_for_completion` calls itself on each redelivered cancellation; behind the HTTP middlewares a cancelled request may spin and nest deeply while the lock work lasts. Measured by the reviewer only in a reduced stack. | Medium, to confirm, pre-existing | Outside this Spec | Open; follow-up task suggested. |
-| ACH-28 | Pull request 69: SonarCloud web quality gate fails on new-code coverage (63%, minimum 80%) in `better-auth-provider.ts` and `cookie-session-auth-provider.ts`, which only browser API tests exercise. | Blocks completion | CI of the pull request | Open, needs a user decision. |
 
 Changes needed beyond the Spec file tree, all in contract:
 
@@ -152,8 +151,8 @@ Changes needed beyond the Spec file tree, all in contract:
 | Uncommitted work | None |
 | Active processes | None |
 | Local environment changes | Local development database upgraded to `cdf474490f83`; seal key in ignored `apps/server/.env.local`; Playwright Chromium installed. Revoked accounts from EV-23 remain anonymized; accounts from the Playwright suites remain |
-| Blockers | None |
-| Next action | Wait for CI and review on pull request 69 |
+| Blockers | A required check of the pull request fails on web new-code coverage; the check itself is its record |
+| Next action | Cover the new web provider lines through route handler tests, or decide the coverage gate, then wait for review |
 
 # Delivery
 
