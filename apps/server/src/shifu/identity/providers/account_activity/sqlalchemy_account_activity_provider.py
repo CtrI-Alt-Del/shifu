@@ -100,7 +100,7 @@ async def _non_blocking_context[ContextValue](
             yield value
         except BaseException as error:
             reset_current_context()
-            suppressed = await asyncio.shield(
+            suppressed = await _wait_for_completion(
                 loop.run_in_executor(
                     executor,
                     exit_manager,
@@ -113,7 +113,7 @@ async def _non_blocking_context[ContextValue](
                 raise
         else:
             reset_current_context()
-            await asyncio.shield(
+            await _wait_for_completion(
                 loop.run_in_executor(
                     executor,
                     exit_manager,

@@ -24,6 +24,10 @@ from shifu.shared.database.sqlalchemy.account_activity_scope import (
     AccountActivityScope,
 )
 from tests.fixtures.account_security_fixture import AccountSecurityFixture
+from tests.fixtures.slow_account_lock_release_fixture import (
+    cancel_during_lock_release,
+    slow_account_lock_release,
+)
 
 URL = '/identity/accounts/me/data-export'
 NOW = datetime(2026, 11, 20, 10, tzinfo=UTC)
@@ -348,5 +352,20 @@ class TestExportAccountDataControllerCancellation:
             portal.call(cancel_while_waiting, release)
 
         # The cancelled request released what it acquired: closure can proceed.
+        with AccountActivityScope.exclusive(fixture.engine, fixture.account.id):
+            pass
+
+    def test_should_keep_serving_while_a_cancelled_request_releases_the_lock(
+        self, account_security: AccountSecurityFixture
+    ) -> None:
+        fixture = account_security
+        headers = {**fixture.client.headers, **fixture.headers()}
+
+        with slow_account_lock_release() as release:
+            release.armed.set()
+            portal = fixture.client.portal
+            assert portal is not None
+            portal.call(cancel_during_lock_release, fixture.app, headers, URL, release)
+
         with AccountActivityScope.exclusive(fixture.engine, fixture.account.id):
             pass
