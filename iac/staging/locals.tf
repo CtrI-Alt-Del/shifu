@@ -21,8 +21,9 @@ locals {
   public_origin = local.is_https_enabled ? "https://${var.hostname}" : "http://${aws_lb.staging.dns_name}"
 
   # The BFF secret is sent to the API in an authentication header. Staging has
-  # no end-to-end TLS path to the API yet, so keep the configured URL unusable.
-  identity_api_url = "https://invalid.invalid"
+  # no end-to-end TLS path to the API yet, so the URL stays unusable unless the
+  # operator explicitly accepts plain HTTP inside the VPC.
+  identity_api_url = var.allow_plaintext_bff_transport ? "http://${local.server_discovery_name}:7777" : "https://invalid.invalid"
 
   app_listener_arn = local.is_https_enabled ? aws_lb_listener.https[0].arn : aws_lb_listener.http.arn
 

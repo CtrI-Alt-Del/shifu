@@ -247,8 +247,8 @@ resource "aws_ecs_service" "server" {
     ignore_changes = [task_definition]
 
     precondition {
-      condition     = !var.services_enabled
-      error_message = "Staging services cannot be enabled until the BFF-to-API connection supports end-to-end HTTPS for the shared secret."
+      condition     = !var.services_enabled || var.allow_plaintext_bff_transport
+      error_message = "Staging services cannot be enabled until the BFF-to-API connection supports end-to-end HTTPS for the shared secret, unless allow_plaintext_bff_transport=true."
     }
   }
 }

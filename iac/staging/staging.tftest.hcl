@@ -129,6 +129,25 @@ run "reject_services_without_tls" {
   expect_failures = [aws_ecs_service.server]
 }
 
+run "allow_services_with_plaintext_bff_opt_in" {
+  command = plan
+
+  variables {
+    services_enabled              = true
+    allow_plaintext_bff_transport = true
+  }
+
+  assert {
+    condition     = aws_ecs_service.server.desired_count == 1 && aws_ecs_service.web.desired_count == 1
+    error_message = "The explicit opt-in must allow one task per service."
+  }
+
+  assert {
+    condition     = local.identity_api_url == "http://${local.server_discovery_name}:7777"
+    error_message = "The opt-in must point the BFF at the private API name."
+  }
+}
+
 run "ci_identities" {
   command = plan
 

@@ -244,8 +244,12 @@ With a hostname, create the operator-managed DNS alias/CNAME from it to
 serves plain HTTP on `alb_dns_name` and the `public_origin` output shows the URL.
 Plain HTTP sends passwords and session cookies unencrypted, so use only test
 accounts and set `SHIFU_USE_SECURE_COOKIES=false`, which Terraform does itself in
-that mode. Without creating an account, sending e-mail, emitting an Inngest event,
-or calling OpenRouter:
+that mode. The Web also sends the BFF shared secret to the API over plain HTTP
+inside the VPC, so Terraform refuses `services_enabled=true` unless
+`allow_plaintext_bff_transport=true` accepts that risk. The opt-in also points the
+Web at the private API name; without it, the URL stays unusable. Remove the opt-in
+once end-to-end HTTPS exists. Without creating an account, sending e-mail,
+emitting an Inngest event, or calling OpenRouter:
 
 1. with HTTPS, confirm plain HTTP redirects to the HTTPS hostname;
 2. request `<public_origin>/api/health` and expect `{"status":"ok"}` from Web;

@@ -143,7 +143,13 @@ variable "server_image_tag" {
 }
 
 variable "services_enabled" {
-  description = "Enable Web and server tasks. Staging currently blocks this until BFF-to-API shared-secret traffic supports end-to-end HTTPS."
+  description = "Enable Web and server tasks. Requires end-to-end HTTPS for BFF-to-API traffic, or allow_plaintext_bff_transport=true."
+  type        = bool
+  default     = false
+}
+
+variable "allow_plaintext_bff_transport" {
+  description = "Accept sending the BFF shared secret to the API over plain HTTP inside the VPC. Test accounts only; remove once end-to-end HTTPS exists."
   type        = bool
   default     = false
 }
