@@ -201,6 +201,7 @@ def main() -> None:
                 'SHIFU_AUTH_ISSUER': 'http://127.0.0.1:17090',
                 'SHIFU_AUTH_JWKS_URL': 'http://127.0.0.1:17090/api/auth/jwks',
                 'SHIFU_COMMUNICATION_ENCRYPTION_KEYS': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+                'SHIFU_CLOSURE_NOTICE_SEAL_KEY': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
                 'OPENROUTER_API_KEY': 'disposable-local-inference',
                 'OPENROUTER_DECISIONS_URL': 'http://127.0.0.1:18790/decisions',
                 'MENTOR_TELEMETRY_ENABLED': 'false',

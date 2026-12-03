@@ -13,3 +13,6 @@ from .account_erasure_repository import (
 from .accounts_repository import (
     SqlalchemyAccountsRepository as SqlalchemyAccountsRepository,
 )
+from .guardian_consents_repository import (
+    SqlalchemyGuardianConsentsRepository as SqlalchemyGuardianConsentsRepository,
+)

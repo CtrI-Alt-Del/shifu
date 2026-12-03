@@ -54,6 +54,9 @@ _JOB_BY_FUNCTION_ID: dict[str, TelemetryJob] = {
     ),
     'communication-cancel': 'communication.cancel_communication',
     'communication-deliver': 'communication.deliver_communication',
+    'communication-purge-expired-closure-notices': (
+        'communication.purge_expired_closure_notices'
+    ),
     'learning-evaluate-choice-activity': 'learning.evaluate_choice_activity',
     'learning-purge-data-on-account-erasure': (
         'learning.purge_data_on_account_erasure'

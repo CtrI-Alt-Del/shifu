@@ -96,7 +96,10 @@ class AccountActionToken:
         pending_handle_hash: str,
         updated_at: datetime,
     ) -> None:
-        if self.status is not AccountActionTokenStatus.PENDING:
+        if self.status not in {
+            AccountActionTokenStatus.PENDING,
+            AccountActionTokenStatus.USED,
+        }:
             raise AccountActionTokenInvalidatedError
 
         self.pending_handle_hash = pending_handle_hash

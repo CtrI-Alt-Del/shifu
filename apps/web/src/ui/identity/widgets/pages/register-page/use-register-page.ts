@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 
+import { PRIVACY_POLICY_VERSION } from '@/ui/identity/constants/privacy-policy'
 import { useRegisterAccountAction } from '@/ui/identity/hooks/use-register-account-action'
 import { useNavigation } from '@/ui/shared/hooks/use-navigation'
 
@@ -34,7 +35,8 @@ export function useRegisterPage() {
       if (isSubmitting) return
 
       const fields = validate(value)
-      if (Object.keys(fields).length > 0) {
+      const { ageRange } = value
+      if (Object.keys(fields).length > 0 || ageRange === '' || ageRange === 'child') {
         for (const [name, error] of Object.entries(fields)) {
           form.setFieldMeta(name as keyof RegisterFormValues, (meta) => ({
             ...meta,
@@ -47,11 +49,13 @@ export function useRegisterPage() {
       setIsSubmitting(true)
       setMessage(null)
       try {
-        // Age range and terms acceptance stay in the browser for now.
         await registerAccount({
           displayName: value.displayName,
           email: value.email,
           password: value.password,
+          ageRange,
+          privacyPolicyAccepted: true,
+          privacyPolicyVersion: PRIVACY_POLICY_VERSION,
         })
         await navigateTo('pendingConfirmation')
       } catch {

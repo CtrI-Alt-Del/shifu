@@ -114,3 +114,15 @@ class TestSignInWithPendingContextUseCase:
 
         with pytest.raises(ServiceUnavailableError):
             self.subject.execute(self.credentials)
+
+    def test_should_issue_a_pending_handle_while_a_guardian_is_pending(self) -> None:
+        self.sign_in_use_case.execute.return_value = self._authentication(
+            AccountAccess.GUARDIAN_PENDING,
+            AccountStatus.AWAITING_GUARDIAN,
+        )
+        self.issue_pending_context_use_case.execute.return_value = 'A' * 43
+
+        result = self.subject.execute(self.credentials)
+
+        assert result.access is AccountAccess.GUARDIAN_PENDING
+        assert result.pending_handle == 'A' * 43

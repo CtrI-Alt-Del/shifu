@@ -2,12 +2,13 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from shifu.identity.core.domain.structures.account_erasure import (
     AccountErasureOverdueParticipant,
     AccountErasureResult,
+    PendingClosureNotice,
 )
 from shifu.identity.database.sqlalchemy.models import (
     AccountBrowserCapabilityModel,
@@ -118,6 +119,55 @@ class SqlalchemyAccountErasureRepository:
             self._session.flush()
         return True
 
+    def set_closure_notice(self, erasure_id: UUID, envelope: str) -> None:
+        self._session.execute(
+            update(AccountErasureModel)
+            .where(AccountErasureModel.erasure_id == erasure_id)
+            .values(closure_notice_envelope=envelope)
+        )
+
+    def find_many_with_pending_closure_notice(
+        self, *, limit: int
+    ) -> list[PendingClosureNotice]:
+        rows = self._session.execute(
+            select(
+                AccountErasureModel.erasure_id,
+                AccountErasureModel.closure_notice_envelope,
+                AccountErasureModel.due_at,
+            )
+            .where(AccountErasureModel.closure_notice_envelope.is_not(None))
+            .order_by(AccountErasureModel.due_at)
+            .limit(limit)
+        ).all()
+        return [
+            PendingClosureNotice(
+                erasure_id=erasure_id, envelope=envelope, due_at=due_at
+            )
+            for erasure_id, envelope, due_at in rows
+            if envelope is not None
+        ]
+
+    def clear_closure_notice(self, erasure_id: UUID) -> None:
+        self._session.execute(
+            update(AccountErasureModel)
+            .where(AccountErasureModel.erasure_id == erasure_id)
+            .values(closure_notice_envelope=None)
+        )
+
+    def clear_closure_notices_due_until(self, cutoff: datetime) -> int:
+        result = cast(
+            'CursorResult[Any]',
+            self._session.execute(
+                update(AccountErasureModel)
+                .where(
+                    AccountErasureModel.closure_notice_envelope.is_not(None),
+                    AccountErasureModel.due_at <= cutoff,
+                )
+                .values(closure_notice_envelope=None)
+            ),
+        )
+        return result.rowcount
+
     def find_pending(self, *, limit: int) -> list[UUID]:
         return list(
             self._session.scalars(
@@ -171,6 +221,7 @@ class SqlalchemyAccountErasureRepository:
             .where(
                 AccountErasureModel.status == 'completed',
                 AccountErasureModel.completed_at < completed_before,
+                AccountErasureModel.closure_notice_envelope.is_(None),
             )
             .order_by(AccountErasureModel.completed_at)
             .with_for_update(skip_locked=True)

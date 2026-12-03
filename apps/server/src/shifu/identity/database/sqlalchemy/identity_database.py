@@ -9,6 +9,7 @@ from shifu.identity.database.sqlalchemy.repositories import (
     SqlalchemyAccountExternalEffectReceiptsRepository,
     SqlalchemyAccountErasureRepository,
     SqlalchemyAccountsRepository,
+    SqlalchemyGuardianConsentsRepository,
 )
 from shifu.shared.core.interfaces import IdentifierProvider
 from shifu.shared.database.sqlalchemy.repositories import SqlalchemyEventsRepository
@@ -46,6 +47,7 @@ class SqlalchemyIdentityDatabase:
                     SqlalchemyAccountExternalEffectReceiptsRepository(session)
                 ),
                 account_erasures=SqlalchemyAccountErasureRepository(session),
+                guardian_consents=SqlalchemyGuardianConsentsRepository(session),
                 events=SqlalchemyEventsRepository(
                     session,
                     self._engine,

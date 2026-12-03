@@ -3,7 +3,10 @@ from shifu.communication.core.domain.events import (
     CommunicationQueuedEvent,
     CommunicationQueuedPayload,
 )
-from shifu.communication.core.domain.enums import CommunicationStatus
+from shifu.communication.core.domain.enums import (
+    CommunicationStatus,
+    CommunicationType,
+)
 from shifu.communication.core.domain.errors import InvalidCommunicationError
 from shifu.communication.core.domain.structures import CommunicationRequest
 from shifu.communication.core.interfaces import (
@@ -97,7 +100,12 @@ class QueueCommunicationUseCase:
         request: CommunicationRequest,
         existing: Communication,
     ) -> None:
-        if existing.id != request.communication_id:
+        # A closure notice is identified by its erasure: the requester may retry
+        # it under a new communication ID, and the first message is kept.
+        if (
+            request.type is not CommunicationType.ACCOUNT_CLOSURE_NOTICE
+            and existing.id != request.communication_id
+        ):
             raise InvalidCommunicationError
 
         if existing.identity_action_token_id != request.identity_action_token_id:

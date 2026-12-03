@@ -27,7 +27,7 @@ export type SignInInput = {
 }
 
 export type SignInResult = {
-  access: 'protected' | 'activation-only'
+  access: 'protected' | 'activation-only' | 'guardian-pending'
   redirectTo: RouteName
 }
 
@@ -40,6 +40,9 @@ export type RegisterAccountInput = {
   displayName: string
   email: string
   password: string
+  ageRange: 'adult' | 'teen'
+  privacyPolicyAccepted: true
+  privacyPolicyVersion: string
 }
 
 export type PendingConfirmationStatus = {
@@ -53,7 +56,7 @@ export type ResendConfirmationResult = {
 }
 
 export type ConfirmEmailResult = {
-  result: 'activated' | 'expired' | 'used' | 'invalid'
+  result: 'activated' | 'awaiting-guardian' | 'expired' | 'used' | 'invalid'
   redirectTo: RouteName
 }
 
@@ -210,7 +213,9 @@ export const CookieSessionAuthProvider = () => {
 
     if (
       !isRecord(result) ||
-      (result.access !== 'protected' && result.access !== 'activation-only') ||
+      (result.access !== 'protected' &&
+        result.access !== 'activation-only' &&
+        result.access !== 'guardian-pending') ||
       !isRoutePath(result.redirectTo)
     ) {
       throw new AuthError('invalid-response', 'A resposta de autenticação é inválida.', {
@@ -349,6 +354,7 @@ export const CookieSessionAuthProvider = () => {
         if (
           !isRecord(result) ||
           (result.result !== 'activated' &&
+            result.result !== 'awaiting-guardian' &&
             result.result !== 'expired' &&
             result.result !== 'used' &&
             result.result !== 'invalid') ||
@@ -358,7 +364,12 @@ export const CookieSessionAuthProvider = () => {
         }
         return {
           result: result.result,
-          redirectTo: result.redirectTo === ROUTES.root ? 'root' : 'login',
+          redirectTo:
+            result.redirectTo === ROUTES.root
+              ? 'root'
+              : result.redirectTo === ROUTES.pendingConfirmation
+                ? 'pendingConfirmation'
+                : 'login',
         }
       },
       'Não foi possível confirmar agora. Tente novamente.',

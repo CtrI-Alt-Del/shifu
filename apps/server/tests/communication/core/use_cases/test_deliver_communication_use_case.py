@@ -15,6 +15,7 @@ from shifu.communication.core.domain.enums import (
 )
 from shifu.communication.core.domain.events import (
     CommunicationDeliveryStateChangedEvent,
+    CommunicationQueuedEvent,
 )
 from shifu.communication.core.domain.structures import (
     EmailMessage,
@@ -322,3 +323,168 @@ class TestDeliverCommunicationUseCase:
 
         self.account_activity_provider.external_effect.assert_not_called()
         self.email_delivery_provider.send.assert_not_called()
+
+    def test_should_deliver_a_guardian_confirmation_without_an_action_token(
+        self,
+    ) -> None:
+        self._prepare_pending_delivery(
+            CommunicationType.GUARDIAN_AUTHORIZATION_CONFIRMATION,
+            self.communication.account_id,
+        )
+        self.email_delivery_provider.send.return_value = DeliveryOutcome.accepted(
+            'provider-message'
+        )
+
+        result = self.subject.execute(self.communication.id)
+
+        assert result is self.communication
+        assert self.communication.status is CommunicationStatus.SENT
+        self.account_activity_provider.external_effect.assert_called_once()
+        self.repositories.communications.update.assert_called_with(self.communication)
+        self.repositories.events.add.assert_not_called()
+        self.repositories.communications.remove_many_by_ids.assert_not_called()
+
+    def test_should_record_the_delivery_state_of_a_guardian_authorization_request(
+        self,
+    ) -> None:
+        self._prepare_pending_delivery(
+            CommunicationType.GUARDIAN_AUTHORIZATION_REQUEST,
+            self.communication.account_id,
+        )
+        self.communication.identity_action_token_id = self.IDENTITY_ACTION_TOKEN_ID
+        self.email_delivery_provider.send.return_value = DeliveryOutcome.accepted(
+            'provider-message'
+        )
+
+        self.subject.execute(self.communication.id)
+
+        event = self.repositories.events.add.call_args.args[0]
+
+        assert isinstance(event, CommunicationDeliveryStateChangedEvent)
+        assert event.payload.state is CommunicationDeliveryState.DELIVERED
+        assert event.payload.identity_action_token_id == self.IDENTITY_ACTION_TOKEN_ID
+        self.repositories.communications.remove_many_by_ids.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ('outcome', 'expected_status'),
+        [
+            (
+                DeliveryOutcome.accepted('provider-message'),
+                CommunicationStatus.SENT,
+            ),
+            (
+                DeliveryOutcome.permanent_failure('delivery_failed'),
+                CommunicationStatus.PERMANENTLY_FAILED,
+            ),
+            (
+                DeliveryOutcome.rejected(),
+                CommunicationStatus.REJECTED,
+            ),
+        ],
+    )
+    def test_should_delete_the_closure_notice_when_delivery_ends(
+        self,
+        outcome: DeliveryOutcome,
+        expected_status: CommunicationStatus,
+    ) -> None:
+        self._prepare_pending_delivery(CommunicationType.ACCOUNT_CLOSURE_NOTICE, None)
+        self.email_delivery_provider.send.return_value = outcome
+
+        result = self.subject.execute(self.communication.id)
+
+        assert result is self.communication
+        assert self.communication.status is expected_status
+        self._assert_notice_deleted()
+        self.communication_activity_provider.activity.assert_not_called()
+        self.account_activity_provider.external_effect.assert_not_called()
+
+    def test_should_keep_the_closure_notice_while_a_retry_is_scheduled(self) -> None:
+        self._prepare_pending_delivery(CommunicationType.ACCOUNT_CLOSURE_NOTICE, None)
+        self.email_delivery_provider.send.return_value = (
+            DeliveryOutcome.temporary_failure('temporary')
+        )
+
+        result = self.subject.execute(self.communication.id)
+
+        assert result is self.communication
+        assert self.communication.status is CommunicationStatus.PENDING
+        assert self.communication.next_attempt_at == self.now + timedelta(minutes=1)
+        self.repositories.communications.update.assert_called_with(self.communication)
+        self.repositories.communications.remove_many_by_ids.assert_not_called()
+        self.repositories.delivery_attempts.remove_many_by_communication_ids.assert_not_called()
+        self.repositories.events.add.assert_not_called()
+
+    def test_should_delete_an_orphaned_closure_notice_without_resending(self) -> None:
+        self._prepare_pending_delivery(CommunicationType.ACCOUNT_CLOSURE_NOTICE, None)
+        self.communication.status = CommunicationStatus.PROCESSING
+        self.communication.attempt_count = 1
+        self.repositories.delivery_attempts.find_by_communication_id_and_attempt_number.side_effect = None
+        self.repositories.delivery_attempts.find_by_communication_id_and_attempt_number.return_value = self.attempt
+
+        self.subject.execute(self.communication.id)
+
+        assert self.communication.status is CommunicationStatus.PERMANENTLY_FAILED
+        self.email_delivery_provider.send.assert_not_called()
+        self._assert_notice_deleted()
+
+    @pytest.mark.parametrize('overdue_by', [timedelta(0), timedelta(minutes=1)])
+    def test_should_never_send_a_closure_notice_at_or_after_its_deadline(
+        self,
+        overdue_by: timedelta,
+    ) -> None:
+        self._prepare_pending_delivery(CommunicationType.ACCOUNT_CLOSURE_NOTICE, None)
+        self.communication.expires_at = self.now - overdue_by
+
+        self.subject.execute(self.communication.id)
+
+        self.email_delivery_provider.send.assert_not_called()
+        self._assert_notice_deleted()
+
+    def test_should_delete_a_closure_notice_whose_retry_would_miss_the_deadline(
+        self,
+    ) -> None:
+        self._prepare_pending_delivery(CommunicationType.ACCOUNT_CLOSURE_NOTICE, None)
+        # The first retry delay is one minute, so it would land on the deadline.
+        self.communication.expires_at = self.now + timedelta(minutes=1)
+        self.email_delivery_provider.send.return_value = (
+            DeliveryOutcome.temporary_failure('temporary')
+        )
+
+        self.subject.execute(self.communication.id)
+
+        self.email_delivery_provider.send.assert_called_once()
+        assert self.communication.next_attempt_at is None
+        self._assert_notice_deleted()
+
+    def _prepare_pending_delivery(
+        self,
+        message_type: CommunicationType,
+        account_id: str | None,
+    ) -> None:
+        self.communication.type = message_type
+        self.communication.account_id = account_id
+        self.communication.identity_action_token_id = None
+        self.communication.status = CommunicationStatus.PENDING
+        self.communication.attempt_count = 0
+        self.repositories.communications.find_by_id.side_effect = None
+        self.repositories.communications.find_by_id.return_value = self.communication
+        self.repositories.delivery_attempts.find_by_communication_id_and_attempt_number.side_effect = [
+            None,
+            self.attempt,
+        ]
+
+    def _assert_notice_deleted(self) -> None:
+        communication_ids = {self.communication.id}
+        self.repositories.delivery_attempts.remove_many_by_communication_ids.assert_called_once_with(
+            communication_ids
+        )
+        self.repositories.communications.remove_many_by_ids.assert_called_once_with(
+            communication_ids
+        )
+        self.repositories.events.remove_by_payload_values.assert_called_once_with(
+            CommunicationQueuedEvent.EVENT_NAME,
+            'communication_id',
+            communication_ids,
+        )
+        self.repositories.events.add.assert_not_called()
+        self.repositories.delivery_attempts.update.assert_not_called()

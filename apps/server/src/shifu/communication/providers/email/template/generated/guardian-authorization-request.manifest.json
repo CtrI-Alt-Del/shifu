@@ -1,0 +1,19 @@
+{
+  "template": "guardian-authorization-request",
+  "version": 1,
+  "subject": "Pedido de autorização para usar o Shifu",
+  "placeholders": [
+    {
+      "name": "display_name",
+      "type": "text"
+    },
+    {
+      "name": "action_url",
+      "type": "url"
+    },
+    {
+      "name": "expires_at",
+      "type": "text"
+    }
+  ]
+}

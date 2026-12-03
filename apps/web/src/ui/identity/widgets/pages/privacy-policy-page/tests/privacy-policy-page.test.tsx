@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ROUTES } from '@/constants/routes'
+import { PRIVACY_POLICY_VERSION } from '@/ui/identity/constants/privacy-policy'
 import type { AnchorProps } from '@/ui/shared/widgets/components/anchor'
 
 import { PrivacyPolicyPage } from '..'
@@ -46,6 +47,16 @@ describe('PrivacyPolicyPage', () => {
       )
     }
 
+    expect(
+      screen.getByText(
+        `Versão ${PRIVACY_POLICY_VERSION}. Atualizada em 24 de novembro de 2026.`,
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        `Shifu · Política de privacidade · Versão ${PRIVACY_POLICY_VERSION} · 24 de novembro de 2026`,
+      ),
+    ).toBeVisible()
     expect(screen.getByText(/Gabriela da Silva/)).toBeVisible()
     const contactLinks = screen.getAllByRole('link', {
       name: 'shifu.ctrlaltdel@gmail.com',

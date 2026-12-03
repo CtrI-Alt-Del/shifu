@@ -4,6 +4,8 @@ import type { APIRequestContext, Page } from '@playwright/test'
 
 import { test as base, expect } from '@playwright/test'
 
+import { PRIVACY_POLICY_VERSION } from '../../src/ui/identity/constants/privacy-policy'
+
 const databaseURL =
   process.env.BETTER_AUTH_DATABASE_URL ??
   'postgresql://shifu:shifu-local@localhost:54344/shifu'
@@ -134,6 +136,69 @@ export const test = base.extend<IdentityModuleFixtures>({
 })
 
 export { expect }
+
+export async function seedConfirmationToken(
+  account: SignInHandlerAccount,
+  status: 'pending' | 'used' = 'pending',
+): Promise<string> {
+  const pool = new Pool({ connectionString: databaseURL })
+  const confirmationToken = `${account.accountId.slice(0, 5)}${'a'.repeat(38)}`
+  const tokenId = `${account.accountId.slice(0, 5)}${'b'.repeat(21)}`
+  const communicationId = `${account.accountId.slice(0, 5)}${'c'.repeat(21)}`
+
+  try {
+    await pool.query(
+      `
+        insert into identity_account_action_tokens (
+          id, account_id, type, status, token_hash, issued_at, expires_at, updated_at,
+          used_at, communication_id, pending_handle_hash, delivery_status
+        ) values ($1, $2, 'email-confirmation', $3::text, $4, now(),
+          now() + interval '24 hours', now(),
+          case when $3::text = 'used' then now() else null end, $5, $6, null)
+      `,
+      [
+        tokenId,
+        account.accountId,
+        status,
+        hash(confirmationToken),
+        communicationId,
+        hash(`${account.email}-pending-handle`),
+      ],
+    )
+  } finally {
+    await pool.end()
+  }
+
+  return confirmationToken
+}
+
+/** Turns a seeded pending account into a teen account that accepted the policy. */
+export async function declareTeenAccount(
+  account: SignInHandlerAccount,
+  status: 'pending-confirmation' | 'awaiting-guardian' = 'pending-confirmation',
+): Promise<void> {
+  const pool = new Pool({ connectionString: databaseURL })
+  try {
+    await pool.query(
+      `
+        update identity_accounts set
+          status = $2::text,
+          age_range = 'teen',
+          privacy_policy_accepted_at = now(),
+          privacy_policy_version = $3,
+          confirmed_at = case when $2::text = 'awaiting-guardian' then now() else null end
+        where id = $1
+      `,
+      [account.accountId, status, PRIVACY_POLICY_VERSION],
+    )
+  } finally {
+    await pool.end()
+  }
+}
+
+function hash(value: string) {
+  return createHash('sha256').update(value).digest('hex')
+}
 
 export async function prepareAccountForManualValidation(
   runId: string,

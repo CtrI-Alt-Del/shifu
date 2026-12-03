@@ -8,12 +8,18 @@ from shifu.identity.core.domain.events import (
     AccountErasureOperationalAlertRequestedEvent,
     AccountErasureRequestedEvent,
 )
-from shifu.identity.core.domain.structures import AccountErasureOverdueParticipant
+from shifu.identity.core.domain.structures import (
+    AccountErasureOverdueParticipant,
+    PendingClosureNotice,
+)
 from shifu.identity.core.interfaces import (
     IdentityDatabase,
     IdentityDatabaseRepositories,
 )
-from shifu.identity.core.use_cases import RequeuePendingAccountErasuresUseCase
+from shifu.identity.core.use_cases import (
+    ClosureNoticeDispatch,
+    RequeuePendingAccountErasuresUseCase,
+)
 from shifu.shared.core.interfaces import ClockProvider
 
 
@@ -40,9 +46,12 @@ class TestRequeuePendingAccountErasuresUseCase:
                 due_at=self.due_at,
             )
         ]
+        self.repositories.account_erasures.find_many_with_pending_closure_notice.return_value = []
+        self.dispatch = create_autospec(ClosureNoticeDispatch, instance=True)
         self.subject = RequeuePendingAccountErasuresUseCase(
             self.database,
             self.clock,
+            self.dispatch,
         )
 
     def test_should_requeue_cleanup_and_emit_stable_sanitized_overdue_incident(
@@ -85,4 +94,47 @@ class TestRequeuePendingAccountErasuresUseCase:
         self.repositories.external_effect_receipts.remove_reconciliations_before.assert_called_once_with(
             self.now - self.subject.RETENTION,
             limit=self.subject.BATCH_SIZE,
+        )
+
+    def test_should_erase_notices_near_the_deadline_before_retrying_the_rest(
+        self,
+    ) -> None:
+        owed = PendingClosureNotice(
+            erasure_id=uuid4(),
+            envelope='sealed-owed',
+            due_at=self.now + timedelta(hours=23),
+        )
+        erasures = self.repositories.account_erasures
+        erasures.find_many_with_pending_closure_notice.return_value = [owed]
+        calls: list[str] = []
+
+        def erase(_: datetime) -> int:
+            calls.append('erase')
+            return 1
+
+        def queue(*_: object) -> None:
+            calls.append('queue')
+
+        erasures.clear_closure_notices_due_until.side_effect = erase
+        self.dispatch.execute.side_effect = queue
+
+        self.subject.execute()
+
+        erasures.clear_closure_notices_due_until.assert_called_once_with(
+            self.now + timedelta(minutes=30)
+        )
+        assert calls == ['erase', 'queue']
+        self.dispatch.execute.assert_called_once_with(
+            owed.erasure_id, 'sealed-owed', owed.due_at
+        )
+
+    def test_should_erase_due_notices_even_when_the_housekeeping_fails(self) -> None:
+        erasures = self.repositories.account_erasures
+        erasures.find_pending.side_effect = RuntimeError
+
+        with pytest.raises(RuntimeError):
+            self.subject.execute()
+
+        erasures.clear_closure_notices_due_until.assert_called_once_with(
+            self.now + timedelta(minutes=30)
         )

@@ -7,6 +7,9 @@ from .purge_communication_data_for_account_use_case import (
 from .clear_current_streak_reminders_use_case import (
     ClearCurrentStreakRemindersUseCase as ClearCurrentStreakRemindersUseCase,
 )
+from .purge_expired_closure_notices_use_case import (
+    PurgeExpiredClosureNoticesUseCase as PurgeExpiredClosureNoticesUseCase,
+)
 from .deliver_communication_use_case import (
     DeliverCommunicationUseCase as DeliverCommunicationUseCase,
 )

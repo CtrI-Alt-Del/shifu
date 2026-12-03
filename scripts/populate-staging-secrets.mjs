@@ -179,6 +179,10 @@ async function main() {
       .toString('base64')
       .replace(/\+/g, '-')
       .replace(/\//g, '_'),
+    closureNoticeKey: randomBytes(32)
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_'),
   }
 
   const vapid = generateVapidKeys()
@@ -254,6 +258,7 @@ async function main() {
     SHIFU_RESEND_FROM: resendFrom,
     SHIFU_BFF_SHARED_SECRET: generated.bffSecret,
     SHIFU_COMMUNICATION_ENCRYPTION_KEYS: generated.communicationKey,
+    SHIFU_CLOSURE_NOTICE_SEAL_KEY: generated.closureNoticeKey,
     SHIFU_WEB_PUSH_VAPID_PRIVATE_KEY: vapid.privateKey,
     SHIFU_WEB_PUSH_VAPID_PUBLIC_KEY: vapid.publicKey,
     SHIFU_WEB_PUSH_SUBJECT: webPushSubject,

@@ -5,7 +5,12 @@ from shifu.identity.core.domain.entities import Account, AccountActionToken
 from shifu.identity.core.domain.enums import (
     AccountActionTokenStatus,
     AccountActionTokenType,
+    AccountAgeRange,
     AccountStatus,
+)
+from shifu.identity.core.domain.errors import (
+    PrivacyPolicyOutdatedError,
+    RegistrationAgeNotAllowedError,
 )
 from shifu.identity.core.domain.events import AccountCreatedEvent, AccountCreatedPayload
 from shifu.identity.core.domain.structures import (
@@ -21,11 +26,13 @@ from shifu.identity.core.interfaces import (
 from shifu.identity.core.use_cases.queue_confirmation_delivery_use_case import (
     QueueConfirmationDeliveryUseCase,
 )
+from shifu.shared.core.domain.errors import ValidationError
 from shifu.shared.core.interfaces import ClockProvider, IdentifierProvider
 
 
 class RegisterAccountUseCase:
     CONFIRMATION_TOKEN_LIFETIME: ClassVar[timedelta] = timedelta(hours=24)
+    CURRENT_PRIVACY_POLICY_VERSION: ClassVar[str] = '1.1'
 
     def __init__(
         self,
@@ -52,6 +59,7 @@ class RegisterAccountUseCase:
         )
 
     def execute(self, registration: AccountRegistration) -> AccountRegistrationResult:
+        self._ensure_acceptable(registration)
         result = self._register(registration)
         if self._queue_confirmation_delivery_use_case is None:
             return result
@@ -61,6 +69,16 @@ class RegisterAccountUseCase:
             self._queue_confirmation_delivery_use_case.execute(delivery_request)
 
         return result
+
+    @classmethod
+    def _ensure_acceptable(cls, registration: AccountRegistration) -> None:
+        """Refuse before anything is read, written or sent."""
+        if registration.age_range == 'child':
+            raise RegistrationAgeNotAllowedError
+        if not registration.privacy_policy_accepted:
+            raise ValidationError
+        if registration.privacy_policy_version != cls.CURRENT_PRIVACY_POLICY_VERSION:
+            raise PrivacyPolicyOutdatedError
 
     def _register(self, registration: AccountRegistration) -> AccountRegistrationResult:
         pending_handle = self._pending_confirmation_handle_provider.generate()
@@ -100,6 +118,9 @@ class RegisterAccountUseCase:
                 time_zone=None,
                 created_at=created_at,
                 updated_at=created_at,
+                age_range=AccountAgeRange(registration.age_range),
+                privacy_policy_accepted_at=created_at,
+                privacy_policy_version=self.CURRENT_PRIVACY_POLICY_VERSION,
             )
             confirmation_token_entity = AccountActionToken(
                 id=identity_action_token_id,

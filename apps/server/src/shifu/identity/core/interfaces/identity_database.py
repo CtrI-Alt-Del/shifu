@@ -14,6 +14,9 @@ from shifu.identity.core.interfaces.account_erasure_repository import (
     AccountErasureRepository,
 )
 from shifu.identity.core.interfaces.accounts_repository import AccountsRepository
+from shifu.identity.core.interfaces.guardian_consents_repository import (
+    GuardianConsentsRepository,
+)
 from shifu.shared.core.domain.structures import structure
 from shifu.shared.core.interfaces import EventsRepository
 
@@ -25,6 +28,7 @@ class IdentityDatabaseRepositories:
     account_browser_capabilities: AccountBrowserCapabilitiesRepository
     external_effect_receipts: AccountExternalEffectReceiptsRepository
     account_erasures: AccountErasureRepository
+    guardian_consents: GuardianConsentsRepository
     events: EventsRepository
 
 

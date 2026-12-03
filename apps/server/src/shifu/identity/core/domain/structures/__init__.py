@@ -26,6 +26,7 @@ from .account_erasure import (
     AccountErasureResult as AccountErasureResult,
     BrowserCapabilityStatus as BrowserCapabilityStatus,
     DeleteAccountInput as DeleteAccountInput,
+    PendingClosureNotice as PendingClosureNotice,
 )
 from .account_external_effect_receipt import (
     AccountExternalEffectReceiptAdmission as AccountExternalEffectReceiptAdmission,
@@ -34,3 +35,13 @@ from .account_external_effect_receipt import (
     AccountExternalEffectReceiptState as AccountExternalEffectReceiptState,
 )
 from .password_change_request import PasswordChangeRequest as PasswordChangeRequest
+from .guardian_consent_request import GuardianConsentRequest as GuardianConsentRequest
+from .guardian_consent_request_result import (
+    GuardianConsentRequestResult as GuardianConsentRequestResult,
+)
+from .guardian_consent_status_result import (
+    GuardianConsentStatusResult as GuardianConsentStatusResult,
+)
+from .guardian_link_resolution import GuardianLinkResolution as GuardianLinkResolution
+from .guardian_decision import GuardianDecision as GuardianDecision
+from .guardian_decision_result import GuardianDecisionResult as GuardianDecisionResult

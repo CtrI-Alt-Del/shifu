@@ -31,17 +31,15 @@ class SignInUseCase:
             ):
                 raise InvalidCredentialsError
 
-            if account.status not in {
-                AccountStatus.ACTIVE,
-                AccountStatus.PENDING_CONFIRMATION,
-            }:
+            access_by_status = {
+                AccountStatus.ACTIVE: AccountAccess.PROTECTED,
+                AccountStatus.PENDING_CONFIRMATION: AccountAccess.ACTIVATION_ONLY,
+                AccountStatus.AWAITING_GUARDIAN: AccountAccess.GUARDIAN_PENDING,
+            }
+            access = access_by_status.get(account.status)
+            if access is None:
                 raise InvalidCredentialsError
 
-            access = (
-                AccountAccess.PROTECTED
-                if account.status is AccountStatus.ACTIVE
-                else AccountAccess.ACTIVATION_ONLY
-            )
             return Authentication(
                 profile=AccountProfile(
                     account_id=account.id,

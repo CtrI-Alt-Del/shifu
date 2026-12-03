@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Protocol
 
 from shifu.identity.core.domain.entities import AccountActionToken
@@ -14,6 +15,31 @@ class AccountActionTokensRepository(Protocol):
     ) -> str | None:
         """Locate a PASSWORD_RECOVERY handle owner without locking any row."""
         ...
+
+    def find_account_id_by_hash_and_type(
+        self, token_hash: str, token_type: AccountActionTokenType
+    ) -> str | None:
+        """Locate a link owner without locking any row."""
+        ...
+
+    def find_email_confirmation_account_id_by_pending_handle_hash(
+        self, pending_handle_hash: str
+    ) -> str | None:
+        """Locate a pending handle owner without locking any row."""
+        ...
+
+    def count_issued_since(
+        self,
+        account_id: str,
+        token_type: AccountActionTokenType,
+        since: datetime,
+    ) -> int:
+        """Count links issued strictly after ``since``, whatever their status."""
+        ...
+
+    def remove_by_account_id_and_type(
+        self, account_id: str, token_type: AccountActionTokenType
+    ) -> int: ...
 
     def find_by_hash(self, token_hash: str) -> AccountActionToken | None:
         """Find and lock a token by its persisted hash in the caller transaction."""

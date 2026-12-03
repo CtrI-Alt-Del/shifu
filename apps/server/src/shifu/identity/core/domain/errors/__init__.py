@@ -40,3 +40,15 @@ from .invalid_time_zone_error import InvalidTimeZoneError as InvalidTimeZoneErro
 from .external_effect_receipt_reconciliation_error import (
     ExternalEffectReceiptReconciliationError as ExternalEffectReceiptReconciliationError,
 )
+from .registration_age_not_allowed_error import (
+    RegistrationAgeNotAllowedError as RegistrationAgeNotAllowedError,
+)
+from .privacy_policy_outdated_error import (
+    PrivacyPolicyOutdatedError as PrivacyPolicyOutdatedError,
+)
+from .guardian_email_matches_account_error import (
+    GuardianEmailMatchesAccountError as GuardianEmailMatchesAccountError,
+)
+from .guardian_consent_not_allowed_error import (
+    GuardianConsentNotAllowedError as GuardianConsentNotAllowedError,
+)

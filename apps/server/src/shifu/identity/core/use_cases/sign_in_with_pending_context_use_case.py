@@ -23,7 +23,7 @@ class SignInWithPendingContextUseCase:
 
     def execute(self, credentials: AuthCredentials) -> Authentication:
         authentication = self._sign_in_use_case.execute(credentials)
-        if authentication.access is not AccountAccess.ACTIVATION_ONLY:
+        if authentication.access is AccountAccess.PROTECTED:
             return authentication
 
         pending_handle = self._issue_pending_confirmation_context_use_case.execute(

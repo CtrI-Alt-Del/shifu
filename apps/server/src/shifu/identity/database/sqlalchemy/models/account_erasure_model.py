@@ -8,6 +8,7 @@ from sqlalchemy import (
     Index,
     PrimaryKeyConstraint,
     String,
+    Text,
     text,
 )
 from sqlalchemy.dialects import postgresql
@@ -39,6 +40,7 @@ class AccountErasureModel(Model):
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    closure_notice_envelope: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class AccountErasureParticipantModel(Model):

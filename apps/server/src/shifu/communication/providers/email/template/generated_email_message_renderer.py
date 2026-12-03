@@ -25,6 +25,11 @@ _TEMPLATE_NAMES = {
     CommunicationType.ACCOUNT_CONFIRMATION: 'account-confirmation',
     CommunicationType.PASSWORD_RECOVERY: 'password-recovery',
     CommunicationType.ACCOUNT_ERASURE_ALERT: 'account-erasure-alert',
+    CommunicationType.GUARDIAN_AUTHORIZATION_REQUEST: 'guardian-authorization-request',
+    CommunicationType.GUARDIAN_AUTHORIZATION_CONFIRMATION: (
+        'guardian-authorization-confirmation'
+    ),
+    CommunicationType.ACCOUNT_CLOSURE_NOTICE: 'account-closure-notice',
 }
 
 
@@ -107,25 +112,18 @@ class GeneratedEmailMessageRenderer:
 
         if not isinstance(values, MessageTemplateValues):
             raise InvalidCommunicationError
+        values.ensure_matches(message_type)
 
-        expected_placeholders = (
-            {'display_name', 'action_url', 'expires_at'}
-            if message_type is CommunicationType.ACCOUNT_CONFIRMATION
-            else {'action_url', 'expires_at'}
-        )
-        if message_type is CommunicationType.ACCOUNT_CONFIRMATION:
-            if values.display_name is None:
-                raise InvalidCommunicationError
-        elif values.display_name is not None:
-            raise InvalidCommunicationError
-
-        replacement_values = {
-            'action_url': escape(values.action_url, quote=True),
-            'expires_at': escape(cls._format_expiry(values.expires_at)),
-        }
+        replacement_values: dict[str, str] = {}
         if values.display_name is not None:
             replacement_values['display_name'] = escape(values.display_name)
-        return expected_placeholders, replacement_values
+        if values.action_url is not None:
+            replacement_values['action_url'] = escape(values.action_url, quote=True)
+        if values.expires_at is not None:
+            replacement_values['expires_at'] = escape(
+                cls._format_expiry(values.expires_at)
+            )
+        return set(values.value_names_for(message_type)), replacement_values
 
     @staticmethod
     def _load_contract(template_name: str) -> tuple[str, str | None, str, set[str]]:

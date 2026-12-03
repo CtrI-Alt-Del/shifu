@@ -10,6 +10,10 @@ from shifu.intelligence.core.domain.enums import (
     AiQuotaRequestKind,
     MentorResponseStatus,
 )
+from shifu.intelligence.core.domain.errors import MentorSessionNotFoundError
+from shifu.intelligence.core.use_cases.read_mentor_response_events_use_case import (
+    ReadMentorResponseEventsUseCase,
+)
 from shifu.intelligence.rest.controllers import stream_mentor_response_controller
 from tests.intelligence.server.controllers.ai_quota_test_support import (
     app_of,
@@ -17,6 +21,10 @@ from tests.intelligence.server.controllers.ai_quota_test_support import (
     pin_clock,
     read_charge,
     read_month,
+)
+from tests.fixtures.slow_account_lock_release_fixture import (
+    cancel_during_lock_release,
+    slow_account_lock_release,
 )
 
 if TYPE_CHECKING:
@@ -134,6 +142,41 @@ class TestStreamMentorResponseController:
         month = read_month(self.fixture)
         assert month is not None
         assert month.used_units == 0
+
+    def test_should_keep_serving_while_a_cancelled_failed_read_releases_the_lock(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        read = ReadMentorResponseEventsUseCase.execute
+        reads: list[str] = []
+        with slow_account_lock_release() as release:
+            # The first read opens the stream. The next one fails inside the
+            # activity, as when the session is deleted while it is watched.
+            def failing_read(
+                use_case: ReadMentorResponseEventsUseCase,
+                account_id: str,
+                session_id: str,
+                after_sequence: int,
+            ) -> object:
+                reads.append(session_id)
+                if len(reads) == 1:
+                    return read(use_case, account_id, session_id, after_sequence)
+                release.armed.set()
+                raise MentorSessionNotFoundError
+
+            monkeypatch.setattr(
+                ReadMentorResponseEventsUseCase, 'execute', failing_read
+            )
+            portal = self.client.portal
+            assert portal is not None
+            portal.call(
+                cancel_during_lock_release,
+                app_of(self.client),
+                dict(self.client.headers),
+                self.path,
+                release,
+            )
+
+        assert len(reads) == 2
 
     def test_should_not_open_another_accounts_stream(self) -> None:
         with self.fixture.other_account_client() as other:

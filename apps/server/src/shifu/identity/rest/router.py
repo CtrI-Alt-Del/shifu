@@ -74,6 +74,27 @@ from shifu.identity.rest.controllers.sign_in_controller import SignInController
 from shifu.identity.rest.controllers.verify_pending_confirmation_context_controller import (
     VerifyPendingConfirmationContextController,
 )
+from shifu.identity.rest.controllers.get_guardian_consent_status_controller import (
+    GetGuardianConsentStatusController,
+)
+from shifu.identity.rest.controllers.request_guardian_consent_controller import (
+    RequestGuardianConsentController,
+)
+from shifu.identity.rest.controllers.resolve_guardian_authorization_link_controller import (
+    ResolveGuardianAuthorizationLinkController,
+)
+from shifu.identity.rest.controllers.authorize_guardian_consent_controller import (
+    AuthorizeGuardianConsentController,
+)
+from shifu.identity.rest.controllers.refuse_guardian_consent_controller import (
+    RefuseGuardianConsentController,
+)
+from shifu.identity.rest.controllers.resolve_guardian_revocation_link_controller import (
+    ResolveGuardianRevocationLinkController,
+)
+from shifu.identity.rest.controllers.revoke_guardian_consent_controller import (
+    RevokeGuardianConsentController,
+)
 
 
 class IdentityRouter:
@@ -104,4 +125,11 @@ class IdentityRouter:
         AccountActivityAdmissionController.handle(router)
         IssueBrowserDataCapabilityController.handle(router)
         ValidateBrowserDataCapabilityController.handle(router)
+        GetGuardianConsentStatusController.handle(router)
+        RequestGuardianConsentController.handle(router)
+        ResolveGuardianAuthorizationLinkController.handle(router)
+        AuthorizeGuardianConsentController.handle(router)
+        RefuseGuardianConsentController.handle(router)
+        ResolveGuardianRevocationLinkController.handle(router)
+        RevokeGuardianConsentController.handle(router)
         return router

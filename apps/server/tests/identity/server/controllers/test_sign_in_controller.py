@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.fixtures.guardian_consent_fixture import PASSWORD, GuardianJourney
 from shifu.app import FastAPIApp
 from shifu.identity.core.domain.errors import InvalidCredentialsError
 from shifu.identity.core.use_cases import SignInUseCase
@@ -77,6 +78,9 @@ class TestSignInController:
                     'display_name': 'Barbara Liskov',
                     'email': 'barbara@example.com',
                     'password': 'correct horse battery staple',
+                    'age_range': 'adult',
+                    'privacy_policy_accepted': True,
+                    'privacy_policy_version': '1.1',
                 },
             ),
         )
@@ -122,6 +126,9 @@ class TestSignInController:
                 'display_name': 'Barbara Liskov',
                 'email': 'barbara@example.com',
                 'password': 'correct horse battery staple',
+                'age_range': 'adult',
+                'privacy_policy_accepted': True,
+                'privacy_policy_version': '1.1',
             },
         )
 
@@ -182,3 +189,27 @@ class TestSignInController:
             'code': 'invalid_credentials',
             'message': 'O e-mail ou a senha são inválidos.',
         }
+
+
+def test_account_awaiting_a_guardian_signs_in_with_a_restricted_handle(
+    guardian_journey: GuardianJourney,
+) -> None:
+    old_handle = guardian_journey.awaiting()
+
+    response = guardian_journey.post(
+        'sign-in', email='ana@example.com', password=PASSWORD
+    )
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body['access'] == 'guardian-pending'
+    handle = body['pending_handle']
+    assert handle != old_handle
+    status = guardian_journey.post('guardian-consents/status', pending_handle=handle)
+    assert status.json()['state'] == 'not-requested'
+    validated = guardian_journey.post(
+        'pending-confirmations/validate',
+        account_id=guardian_journey.account().id,
+        pending_handle=handle,
+    )
+    assert validated.json() == {'valid': True}

@@ -1,11 +1,14 @@
-"""Requeue pending erasures and expire old completed status records."""
+"""Requeue pending erasures and guardian confirmations; expire old records."""
 
 import asyncio
 from typing import ClassVar
 
 from inngest import Context, Function, Inngest, TriggerCron
 
-from shifu.identity.core.use_cases import RequeuePendingAccountErasuresUseCase
+from shifu.identity.core.use_cases import (
+    RequeuePendingAccountErasuresUseCase,
+    RequeuePendingGuardianConfirmationsUseCase,
+)
 from shifu.shared.core.interfaces.telemetry_provider import TelemetryProvider
 from shifu.shared.messaging.inngest.job_lifecycle_telemetry import (
     job_lifecycle_telemetry,
@@ -20,6 +23,9 @@ class SweepAccountErasuresJob:
     def handle(
         inngest: Inngest,
         use_case: RequeuePendingAccountErasuresUseCase,
+        confirmations_use_case: RequeuePendingGuardianConfirmationsUseCase | None = (
+            None
+        ),
         *,
         telemetry_provider: TelemetryProvider,
     ) -> Function[None]:
@@ -39,6 +45,20 @@ class SweepAccountErasuresJob:
                 SweepAccountErasuresJob._requeue,
                 use_case,
             )
+            if confirmations_use_case is None:
+                return
+            cursor: str | None = None
+            page_number = 1
+            while True:
+                cursor = await context.step.run(
+                    f'requeue_guardian_confirmations_page_{page_number}',
+                    SweepAccountErasuresJob._requeue_confirmations,
+                    confirmations_use_case,
+                    cursor,
+                )
+                if cursor is None:
+                    return
+                page_number += 1
 
         return _
 
@@ -48,3 +68,10 @@ class SweepAccountErasuresJob:
     ) -> bool:
         count = await asyncio.to_thread(use_case.execute)
         return count > 0
+
+    @staticmethod
+    async def _requeue_confirmations(
+        use_case: RequeuePendingGuardianConfirmationsUseCase,
+        after_account_id: str | None,
+    ) -> str | None:
+        return await asyncio.to_thread(use_case.execute, after_account_id)

@@ -10,3 +10,6 @@ from .password_recovery_workflow import (
 from .mentor_context_with_gamification_provider import (
     MentorContextWithGamificationProvider as MentorContextWithGamificationProvider,
 )
+from .guardian_consent_delivery_workflow import (
+    GuardianConsentDeliveryWorkflow as GuardianConsentDeliveryWorkflow,
+)

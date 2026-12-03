@@ -37,5 +37,6 @@ class VerifyPendingConfirmationContextUseCase:
                 and confirmation_token.type is AccountActionTokenType.EMAIL_CONFIRMATION
                 and confirmation_token.status is AccountActionTokenStatus.USED
                 and account is not None
-                and account.status is AccountStatus.ACTIVE
+                and account.status
+                in {AccountStatus.ACTIVE, AccountStatus.AWAITING_GUARDIAN}
             )

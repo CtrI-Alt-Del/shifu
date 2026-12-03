@@ -5,6 +5,7 @@ from faker import Faker
 
 from shifu.identity.core.domain.entities import Account
 from shifu.identity.core.domain.enums import (
+    AccountAgeRange,
     AccountAppearance,
     AccountDeletionReason,
     AccountStatus,
@@ -38,6 +39,7 @@ class AccountFaker:
         confirmed_at: datetime | None = None,
         deleted_at: datetime | None = None,
         deletion_reason: AccountDeletionReason | None = None,
+        age_range: AccountAgeRange | None = None,
     ) -> Account:
         created = created_at or cls._faker.date_time(tzinfo=UTC)
         resolved_access_version = (
@@ -49,7 +51,7 @@ class AccountFaker:
             confirmed_at
             if confirmed_at is not None
             else created
-            if status is AccountStatus.ACTIVE
+            if status in {AccountStatus.ACTIVE, AccountStatus.AWAITING_GUARDIAN}
             else None
         )
         resolved_deleted_at = (
@@ -88,6 +90,9 @@ class AccountFaker:
             confirmed_at=resolved_confirmed_at,
             deleted_at=resolved_deleted_at,
             deletion_reason=resolved_deletion_reason,
+            age_range=age_range,
+            privacy_policy_accepted_at=created if age_range else None,
+            privacy_policy_version='1.1' if age_range else None,
         )
 
     @classmethod

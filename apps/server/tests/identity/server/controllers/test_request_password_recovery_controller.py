@@ -110,6 +110,9 @@ class TestRequestPasswordRecoveryController:
                         'display_name': 'Grace Hopper',
                         'email': 'grace@example.com',
                         'password': 'correct horse battery staple',
+                        'age_range': 'adult',
+                        'privacy_policy_accepted': True,
+                        'privacy_policy_version': '1.1',
                     },
                 ),
             )

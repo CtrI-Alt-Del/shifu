@@ -1,14 +1,20 @@
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 from unittest.mock import create_autospec
 
 import pytest
 
-from shifu.identity.core.domain.enums import AccountAppearance, AccountStatus
+from shifu.identity.core.domain.enums import (
+    AccountAgeRange,
+    AccountAppearance,
+    AccountStatus,
+)
 from shifu.identity.core.domain.errors import (
     InvalidDisplayNameError,
     InvalidEmailError,
     InvalidPasswordError,
+    PrivacyPolicyOutdatedError,
+    RegistrationAgeNotAllowedError,
 )
 from shifu.identity.core.domain.structures import AccountRegistration
 from shifu.identity.core.interfaces import (
@@ -23,6 +29,7 @@ from shifu.identity.core.use_cases.register_account_use_case import (
     RegisterAccountUseCase,
 )
 from shifu.fakers.identity.entities import AccountFaker
+from shifu.shared.core.domain.errors import ValidationError
 from shifu.shared.core.interfaces import ClockProvider, IdentifierProvider
 
 if TYPE_CHECKING:
@@ -81,6 +88,9 @@ class TestRegisterAccountUseCase:
             display_name='  Pessoa Aprendente  ',
             email='  Learner@Example.COM ',
             password='secret123',  # noqa: S106
+            age_range='adult',
+            privacy_policy_accepted=True,
+            privacy_policy_version='1.1',
         )
 
         result = self.subject.execute(registration)
@@ -146,6 +156,9 @@ class TestRegisterAccountUseCase:
                 display_name='Outra Pessoa',
                 email='LEARNER@example.com',
                 password='secret123',  # noqa: S106
+                age_range='adult',
+                privacy_policy_accepted=True,
+                privacy_policy_version='1.1',
             )
         )
 
@@ -182,6 +195,9 @@ class TestRegisterAccountUseCase:
                 display_name=display_name,
                 email=email,
                 password=password,
+                age_range='adult',
+                privacy_policy_accepted=True,
+                privacy_policy_version='1.1',
             )
 
         self.identity_database.transaction.assert_not_called()
@@ -209,6 +225,9 @@ class TestRegisterAccountUseCase:
                 display_name='  Pessoa Aprendente  ',
                 email='  Learner@Example.COM ',
                 password='secret123',  # noqa: S106
+                age_range='adult',
+                privacy_policy_accepted=True,
+                privacy_policy_version='1.1',
             )
         )
 
@@ -236,9 +255,75 @@ class TestRegisterAccountUseCase:
                 display_name='Pessoa Aprendente',
                 email='learner@example.com',
                 password='secret123',  # noqa: S106
+                age_range='adult',
+                privacy_policy_accepted=True,
+                privacy_policy_version='1.1',
             )
         )
 
         assert result.is_decoy
         assert result.pending_handle == 'pending-handle'
         self.queue_delivery_use_case.execute.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ('age_range', 'accepted', 'version', 'error'),
+        [
+            ('child', True, '1.1', RegistrationAgeNotAllowedError),
+            ('child', False, '1.0', RegistrationAgeNotAllowedError),
+            ('adult', False, '1.1', ValidationError),
+            ('teen', True, '1.0', PrivacyPolicyOutdatedError),
+        ],
+    )
+    def test_should_refuse_before_reading_writing_or_sending_anything(
+        self,
+        age_range: Literal['adult', 'teen', 'child'],
+        accepted: bool,
+        version: str,
+        error: type[Exception],
+    ) -> None:
+        subject = self._subject_with_delivery()
+
+        with pytest.raises(error):
+            subject.execute(
+                AccountRegistration(
+                    display_name='Pessoa Aprendente',
+                    email='learner@example.com',
+                    password='secret123',  # noqa: S106
+                    age_range=age_range,
+                    privacy_policy_accepted=accepted,
+                    privacy_policy_version=version,
+                )
+            )
+
+        self.identity_database.transaction.assert_not_called()
+        self.repositories.accounts.add.assert_not_called()
+        self.repositories.account_action_tokens.add.assert_not_called()
+        self.repositories.events.add.assert_not_called()
+        self.pending_handle_provider.generate.assert_not_called()
+        self.password_hashing_provider.hash.assert_not_called()
+        self.queue_delivery_use_case.execute.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ('age_range', 'expected'),
+        [('adult', AccountAgeRange.ADULT), ('teen', AccountAgeRange.TEEN)],
+    )
+    def test_should_store_only_the_age_range_and_the_accepted_policy(
+        self,
+        age_range: Literal['adult', 'teen'],
+        expected: AccountAgeRange,
+    ) -> None:
+        self.subject.execute(
+            AccountRegistration(
+                display_name='Pessoa Aprendente',
+                email='learner@example.com',
+                password='secret123',  # noqa: S106
+                age_range=age_range,
+                privacy_policy_accepted=True,
+                privacy_policy_version='1.1',
+            )
+        )
+
+        account = self.repositories.accounts.add.call_args.args[0]
+        assert account.age_range is expected
+        assert account.privacy_policy_accepted_at == self.now
+        assert account.privacy_policy_version == '1.1'

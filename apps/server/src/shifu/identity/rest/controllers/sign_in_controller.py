@@ -49,7 +49,7 @@ class Profile(BaseModel):
 
 class Response(BaseModel):
     profile: Profile
-    access: Literal['protected', 'activation-only']
+    access: Literal['protected', 'activation-only', 'guardian-pending']
     access_version: int
     pending_handle: str | None = None
 

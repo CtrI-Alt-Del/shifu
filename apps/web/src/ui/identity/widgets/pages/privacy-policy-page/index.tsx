@@ -4,6 +4,7 @@ import {
   PRIVACY_CONTACT_EMAIL,
   PRIVACY_CONTACT_MAILTO,
 } from '@/ui/identity/constants/privacy-contact'
+import { PRIVACY_POLICY_VERSION } from '@/ui/identity/constants/privacy-policy'
 
 const POLICY_SECTIONS = [
   { href: '#controlador', label: 'Quem cuida dos seus dados' },
@@ -47,7 +48,7 @@ export const PrivacyPolicyPage = () => {
             seus direitos.
           </p>
           <p className='mt-4 text-sm text-muted-foreground'>
-            Versão 1.1. Atualizada em 24 de novembro de 2026.
+            Versão {PRIVACY_POLICY_VERSION}. Atualizada em 24 de novembro de 2026.
           </p>
         </div>
 
@@ -479,7 +480,8 @@ export const PrivacyPolicyPage = () => {
                 .
               </p>
               <p className='mt-5 text-sm text-muted-foreground'>
-                Shifu · Política de privacidade · Versão 1.1 · 24 de novembro de 2026
+                Shifu · Política de privacidade · Versão {PRIVACY_POLICY_VERSION} · 24 de
+                novembro de 2026
               </p>
             </footer>
           </article>

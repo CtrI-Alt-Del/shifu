@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from shifu.identity.core.domain.errors import (
     InvalidDisplayNameError,
@@ -13,6 +14,9 @@ class AccountRegistration:
     display_name: str
     email: str
     password: str
+    age_range: Literal['adult', 'teen', 'child']
+    privacy_policy_accepted: bool
+    privacy_policy_version: str
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -37,8 +41,18 @@ class AccountRegistration:
         display_name: str,
         email: str,
         password: str,
+        age_range: Literal['adult', 'teen', 'child'],
+        privacy_policy_accepted: bool,
+        privacy_policy_version: str,
     ) -> 'AccountRegistration':
-        return cls(display_name=display_name, email=email, password=password)
+        return cls(
+            display_name=display_name,
+            email=email,
+            password=password,
+            age_range=age_range,
+            privacy_policy_accepted=privacy_policy_accepted,
+            privacy_policy_version=privacy_policy_version,
+        )
 
 
 @structure

@@ -21,7 +21,15 @@ from fastapi.testclient import TestClient
 import pytest
 
 from shifu.composition import MentorContextWithGamificationProvider
-from shifu.curriculum.core.domain.enums import ActivityType
+from shifu.curriculum.core.domain.entities import Activity
+from shifu.curriculum.core.domain.enums import ActivityDifficulty, ActivityType
+from shifu.curriculum.core.domain.structures import (
+    ChoiceConceptCriterion,
+    CorrectnessEvaluationPart,
+    EvaluationRule,
+    OrderingQuestion,
+    OrderingStep,
+)
 from shifu.curriculum.database.sqlalchemy import SqlalchemyCurriculumDatabase
 from shifu.curriculum.providers.curriculum_content_provider import (
     DatabaseCurriculumContentProvider,
@@ -29,8 +37,16 @@ from shifu.curriculum.providers.curriculum_content_provider import (
 from shifu.curriculum.providers.curriculum_mentor_catalog_provider import (
     CurriculumMentorCatalogProvider,
 )
-from shifu.fakers.curriculum.entities import ActivityFaker, CompetencyFaker, SkillFaker
-from shifu.fakers.learning.entities import GoalFaker, SkillExperienceFaker
+from shifu.fakers.curriculum.entities import (
+    ActivityFaker,
+    CompetencyFaker,
+    SkillFaker,
+)
+from shifu.fakers.learning.entities import (
+    CompetencyProgressFaker,
+    GoalFaker,
+    SkillExperienceFaker,
+)
 from shifu.gamification.core.domain.achievement_catalog import ACHIEVEMENT_CATALOG
 from shifu.gamification.core.domain.entities.gamification_profile import (
     GamificationProfile,
@@ -115,6 +131,9 @@ from shifu.intelligence.providers.text_preprocessing.spacy.spacy_mentor_text_pre
     SpacyMentorTextPreprocessorProvider,
 )
 from shifu.learning.core.domain.enums import SkillExperienceStatus
+from shifu.learning.core.use_cases.get_choice_activity_use_case import (
+    GetChoiceActivityUseCase,
+)
 from shifu.learning.core.use_cases.get_competency_detail_use_case import (
     GetCompetencyDetailUseCase,
 )
@@ -139,6 +158,13 @@ from shifu.shared.core.interfaces import (
     MentorContextProvider,
     MentorGamificationFactsProvider,
     MentorGoalDestinationsProvider,
+)
+from shifu.shared.database.seed_data import (
+    SEED_ADAPTIVE_LAB_CONDITIONS_ACTIVITY_IDS,
+    SEED_ADAPTIVE_LAB_CONDITIONS_COMPETENCY_ID,
+    SEED_ADAPTIVE_LAB_CONDITIONS_CONCEPT_ID,
+    SEED_ADAPTIVE_LAB_SKILL_ID,
+    build_development_seed,
 )
 from shifu.shared.messaging.agentos.agentos_handoff_store import AgentOSHandoffStore
 from shifu.shared.providers.system_clock_provider import SystemClockProvider
@@ -477,12 +503,12 @@ class Harness:
         curriculum = SqlalchemyCurriculumDatabase(engine)
         learning = SqlalchemyLearningDatabase(engine)
         catalog = CurriculumMentorCatalogProvider(curriculum)
+        content = DatabaseCurriculumContentProvider(curriculum)
         provider = LearningMentorContextProvider(
             learning,
             catalog,
-            GetCompetencyDetailUseCase(
-                learning, DatabaseCurriculumContentProvider(curriculum)
-            ),
+            GetCompetencyDetailUseCase(learning, content),
+            GetChoiceActivityUseCase(learning, content),
         )
         self.context.read.side_effect = provider.read
         self.catalog.read_projection.side_effect = catalog.read_projection
@@ -1979,3 +2005,198 @@ class TestAgnoProcessMentorResponseWorkflowActions:
             for event in harness.events(session_id)
             if event.action_proposal is not None
         ]
+
+
+SECRET = 'SEGREDO'
+STEPS = (
+    ('cut', 'Cortar a cebola'),
+    ('heat', 'Aquecer a frigideira'),
+    ('saute', 'Saltear no fogo alto'),
+)
+ORDER = tuple(key for key, _ in STEPS)
+QUESTIONS = ('q1', 'q2', 'q3')
+ACTIVITY_ID = SEED_ADAPTIVE_LAB_CONDITIONS_ACTIVITY_IDS[4]
+
+
+@dataclass
+class ActivityOnScreen:
+    harness: Harness
+    context_hint: dict[str, str]
+    attempt_id: str = ''
+
+    @property
+    def path(self) -> str:
+        hint = self.context_hint
+        return (
+            f'/learning/goals/{hint["goal_id"]}/skills/{hint["skill_id"]}'
+            f'/competencies/{hint["competency_id"]}/activities/{hint["activity_id"]}'
+        )
+
+    def verify_the_ordering(self) -> dict[str, object]:
+        """Answer the question once, as the activity screen does, and read it back."""
+        with TestClient(
+            self.harness.fixture.mentor_app(MENTOR_ACCOUNT),
+            headers={'Authorization': 'Bearer test-token'},
+        ) as client:
+            initial = client.get(self.path)
+            assert initial.status_code == 200, initial.text
+            verified = client.post(
+                f'{self.path}/questions/q1/preliminary-evaluations',
+                json={
+                    'activity_revision': initial.json()['activity_revision'],
+                    'passage_key': str(uuid4()),
+                    'answer': {
+                        'kind': 'ordering',
+                        'question_key': 'q1',
+                        'ordered_step_keys': list(ORDER),
+                    },
+                },
+            )
+            assert verified.status_code == 200, verified.text
+            after = client.get(self.path)
+        assert after.status_code == 200, after.text
+        return after.json()
+
+    def facts_of_the_next_question(self) -> list[tuple[str, str]]:
+        """Ask the Mentor from the activity screen and return what it was given."""
+        self.harness.route.route.reset_mock()
+        _, self.attempt_id = self.harness.submit_message(
+            'Não entendi o enunciado', self.context_hint
+        )
+        self.harness.run(self.attempt_id)
+        return [
+            fact
+            for call in self.harness.route.route.call_args_list
+            for fact in call.args[1].facts
+        ]
+
+
+def seed_activity_on_screen(
+    harness: Harness,
+    status: SkillExperienceStatus = STATUS.LEARNING,
+    *,
+    released: bool = True,
+) -> ActivityOnScreen:
+    seed = build_development_seed()
+    engine = harness.fixture.postgres.engine
+    with SqlalchemyCurriculumDatabase(engine).transaction() as repositories:
+        repositories.skills.add_many(list(seed.skills))
+        repositories.skill_foundations.add_many(list(seed.skill_foundations))
+        repositories.competencies.add_many(list(seed.competencies))
+        repositories.concepts.add_many(list(seed.concepts))
+        repositories.materials.add_many(list(seed.materials))
+    # Take a released activity's place in the sequence with one that has a
+    # verifiable ordering question and recognizable correction texts.
+    activity = Activity.create(
+        id=ACTIVITY_ID,
+        competency_id=SEED_ADAPTIVE_LAB_CONDITIONS_COMPETENCY_ID,
+        activity_type=ActivityType.LEARNING,
+        difficulty=ActivityDifficulty.EASY,
+        title='Salteado',
+        objective='Organizar o preparo.',
+        # A released learning activity holds three to five questions.
+        questions=tuple(
+            OrderingQuestion(
+                key=key,
+                prompt=f'Ordene o preparo do salteado, parte {key}.',
+                steps=tuple(OrderingStep(key=step, text=text) for step, text in STEPS),
+                accepted_orders=(ORDER,),
+                correct_explanation=f'{SECRET} da explicação correta.',
+                incorrect_explanation=f'{SECRET} da explicação incorreta.',
+                concept_criteria=(
+                    ChoiceConceptCriterion(
+                        concept_id=SEED_ADAPTIVE_LAB_CONDITIONS_CONCEPT_ID,
+                        criterion=f'{SECRET} do critério.',
+                        examples=f'{SECRET} dos exemplos.',
+                        limits=f'{SECRET} dos limites.',
+                        correct_score=100,
+                        incorrect_score=0,
+                    ),
+                ),
+            )
+            for key in QUESTIONS
+        ),
+        evaluation_rule=EvaluationRule(
+            parts=tuple(
+                CorrectnessEvaluationPart(question_key=key, weight_percentage=weight)
+                for key, weight in zip(QUESTIONS, (34, 33, 33), strict=True)
+            )
+        ),
+    )
+    owned = goal(MENTOR_ACCOUNT.account_id, 'Cozinhar melhor', 1)
+    learning = SkillExperienceFaker.fake(
+        goal_id=owned.id,
+        skill_id=SEED_ADAPTIVE_LAB_SKILL_ID,
+        status=status,
+        created_at=BASE_TIME,
+    )
+    progress = CompetencyProgressFaker.fake(
+        skill_experience_id=learning.id,
+        competency_id=SEED_ADAPTIVE_LAB_CONDITIONS_COMPETENCY_ID,
+        content_released=released,
+    )
+    with SqlalchemyCurriculumDatabase(engine).transaction() as repositories:
+        repositories.activities.add_many(
+            [activity if item.id == ACTIVITY_ID else item for item in seed.activities]
+        )
+        repositories.curriculum_sequences.add_many(list(seed.curriculum_sequences))
+    with SqlalchemyLearningDatabase(engine).transaction() as repositories:
+        repositories.goals.add_many([owned])
+        repositories.skill_experiences.add_many([learning])
+        repositories.competency_progresses.add_many([progress])
+    return ActivityOnScreen(
+        harness,
+        {
+            'goal_id': owned.id,
+            'skill_id': SEED_ADAPTIVE_LAB_SKILL_ID,
+            'competency_id': SEED_ADAPTIVE_LAB_CONDITIONS_COMPETENCY_ID,
+            'activity_id': activity.id,
+        },
+    )
+
+
+class TestAgnoProcessMentorResponseWorkflowActivityOnScreen:
+    def test_gives_the_mentor_the_questions_but_never_verified_results(
+        self, progress_harness: Harness
+    ) -> None:
+        screen = seed_activity_on_screen(progress_harness)
+        learner_view = screen.verify_the_ordering()
+        assert SECRET in json.dumps(learner_view), 'the learner must see the result'
+
+        facts = screen.facts_of_the_next_question()
+
+        questions = [value for key, value in facts if key == 'activity_questions']
+        assert len(questions) == len(QUESTIONS)
+        assert 'Ordene o preparo do salteado, parte q1.' in questions[0]
+        assert all(text in questions[0] for _, text in STEPS)
+        assert all(SECRET not in value for _, value in facts)
+
+    def test_gives_the_mentor_no_questions_while_the_skill_is_diagnosing(
+        self, progress_harness: Harness
+    ) -> None:
+        screen = seed_activity_on_screen(progress_harness, STATUS.DIAGNOSING)
+
+        facts = screen.facts_of_the_next_question()
+
+        assert (
+            progress_harness.status(screen.attempt_id) is MentorResponseStatus.COMPLETED
+        )
+        assert facts, 'the Mentor was still asked, with its other facts'
+        assert all(key != 'activity_questions' for key, _ in facts)
+        assert all(
+            'Ordene o preparo' not in value and SECRET not in value
+            for _, value in facts
+        )
+
+    def test_never_asks_the_mentor_about_an_activity_that_is_not_released(
+        self, progress_harness: Harness
+    ) -> None:
+        screen = seed_activity_on_screen(progress_harness, released=False)
+
+        facts = screen.facts_of_the_next_question()
+
+        # The page hint is refused while the context is read, before any answer.
+        assert facts == []
+        progress_harness.route.route.assert_not_called()
+        assert progress_harness.status(screen.attempt_id) is MentorResponseStatus.FAILED
+        progress_harness.assert_no_model_call()

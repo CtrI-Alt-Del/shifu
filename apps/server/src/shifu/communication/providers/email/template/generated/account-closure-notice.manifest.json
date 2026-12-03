@@ -1,0 +1,11 @@
+{
+  "template": "account-closure-notice",
+  "version": 1,
+  "subject": "Sua conta no Shifu foi encerrada",
+  "placeholders": [
+    {
+      "name": "display_name",
+      "type": "text"
+    }
+  ]
+}

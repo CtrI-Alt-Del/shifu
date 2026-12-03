@@ -23,7 +23,11 @@ export function useConfirmEmailPage(token: string | undefined) {
   const initialToken = useRef(token).current
   const [result, setResult] = useState<ConfirmEmailPageResult>('loading')
   const [redirectTo, setRedirectTo] = useState<'root' | 'login'>('login')
+  const [guardianRedirectTo, setGuardianRedirectTo] = useState<
+    'pendingConfirmation' | 'login' | null
+  >(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const confirmationRef = useRef<ReturnType<typeof confirmEmail> | null>(null)
 
   useEffect(() => {
     window.history.replaceState({}, '', '/confirm-email')
@@ -32,9 +36,21 @@ export function useConfirmEmailPage(token: string | undefined) {
       return
     }
     let isCurrent = true
-    void confirmEmail(initialToken)
+    // The link works only once. A repeated effect run, as in development Strict
+    // Mode, must read the first request's answer instead of sending it again.
+    confirmationRef.current ??= confirmEmail(initialToken)
+    void confirmationRef.current
       .then((response) => {
         if (!isCurrent) return
+
+        if (response.result === 'awaiting-guardian') {
+          setGuardianRedirectTo(
+            response.redirectTo === 'pendingConfirmation'
+              ? 'pendingConfirmation'
+              : 'login',
+          )
+          return
+        }
 
         setResult(response.result)
         setRedirectTo(response.redirectTo === 'root' ? 'root' : 'login')
@@ -46,6 +62,10 @@ export function useConfirmEmailPage(token: string | undefined) {
       isCurrent = false
     }
   }, [confirmEmail, initialToken])
+
+  useEffect(() => {
+    if (guardianRedirectTo) void navigateTo(guardianRedirectTo)
+  }, [guardianRedirectTo, navigateTo])
 
   useEffect(() => {
     if (result !== 'loading') headingRef.current?.focus()

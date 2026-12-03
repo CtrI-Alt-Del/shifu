@@ -18,6 +18,7 @@ from shifu.communication.core.use_cases import (
     DeliverCommunicationUseCase,
     DeliverStreakReminderUseCase,
     PurgeCommunicationDataForAccountUseCase,
+    PurgeExpiredClosureNoticesUseCase,
     QueueAccountErasureOperationalAlertUseCase,
     QueueCommunicationUseCase,
     QueueStreakReminderUseCase,
@@ -28,6 +29,7 @@ from shifu.communication.messaging.inngest.jobs import (
     DeliverCommunicationJob,
     DeliverStreakReminderJob,
     PurgeCommunicationOnAccountErasureJob,
+    PurgeExpiredClosureNoticesJob,
     QueueAccountErasureOperationalAlertJob,
     PurgePushDataOnAccountDeletedJob,
 )
@@ -112,6 +114,10 @@ class CommunicationInngestMessaging:
         )
         purge_communication_use_case = PurgeCommunicationDataForAccountUseCase(
             communication_database=communication_database,
+        )
+        purge_expired_closure_notices_use_case = PurgeExpiredClosureNoticesUseCase(
+            communication_database=communication_database,
+            clock_provider=clock_provider,
         )
         queue_communication_use_case = QueueCommunicationUseCase(
             communication_database=communication_database,
@@ -201,6 +207,14 @@ class CommunicationInngestMessaging:
                     inngest,
                     delete_account_push_data_use_case,
                     account_deleted_event_name=account_deleted_event_name,
+                    telemetry_provider=telemetry_provider,
+                ),
+            ),
+            cast(
+                'Function[object]',
+                PurgeExpiredClosureNoticesJob.handle(
+                    inngest,
+                    purge_expired_closure_notices_use_case,
                     telemetry_provider=telemetry_provider,
                 ),
             ),

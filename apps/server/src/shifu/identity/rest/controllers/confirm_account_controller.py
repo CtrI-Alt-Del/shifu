@@ -27,7 +27,7 @@ class Profile(BaseModel):
 
 
 class Response(BaseModel):
-    result: Literal['activated', 'expired', 'used', 'invalid']
+    result: Literal['activated', 'awaiting-guardian', 'expired', 'used', 'invalid']
     profile: Profile | None = None
     access_version: int | None = None
 

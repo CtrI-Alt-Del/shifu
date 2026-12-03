@@ -30,3 +30,10 @@ class AccountErasureOverdueParticipant:
 @dataclass(frozen=True, slots=True)
 class BrowserCapabilityStatus:
     state: Literal['active', 'revoked']
+
+
+@dataclass(frozen=True, slots=True)
+class PendingClosureNotice:
+    erasure_id: UUID
+    envelope: str
+    due_at: datetime

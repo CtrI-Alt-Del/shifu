@@ -15,3 +15,4 @@ from .account_erasure_model import (
     AccountErasureModel as AccountErasureModel,
     AccountErasureParticipantModel as AccountErasureParticipantModel,
 )
+from .guardian_consent_model import GuardianConsentModel as GuardianConsentModel

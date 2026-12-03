@@ -5,8 +5,10 @@ import { BffFixture } from './fixtures/bff-fixture'
 import { MentorStreamFixture } from './fixtures/mentor-stream-fixture'
 
 export {
+  declareTeenAccount,
   expect,
   navigateAuthenticatedPage,
+  seedConfirmationToken,
   signInPassword,
   signInPasswordHash,
 } from './fixtures/identity-module-fixture'
