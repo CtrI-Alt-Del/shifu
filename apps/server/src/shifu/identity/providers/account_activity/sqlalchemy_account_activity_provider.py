@@ -2,11 +2,17 @@ import asyncio
 from collections.abc import AsyncGenerator, Generator
 from contextvars import Context, copy_context
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
+from contextlib import (
+    AbstractContextManager,
+    asynccontextmanager,
+    contextmanager,
+    suppress,
+)
 from re import fullmatch
 from types import TracebackType
 from uuid import UUID
 
+from anyio import CancelScope
 from sqlalchemy import Engine
 
 from shifu.identity.core.domain.entities import Account
@@ -32,8 +38,14 @@ async def _wait_for_completion[T](future: asyncio.Future[T]) -> T:
         return await asyncio.shield(future)
     except asyncio.CancelledError:
         if not future.done():
-            # A further cancellation re-raises from here once the work is done.
-            await _wait_for_completion(future)
+            # A cancelled HTTP scope redelivers the cancellation at every await,
+            # so the shield is what keeps this wait idle.
+            with CancelScope(shield=True):
+                while not future.done():
+                    # The shield does not stop a direct cancellation of the task.
+                    with suppress(asyncio.CancelledError):
+                        await asyncio.wait((future,))
+            future.result()  # A failure of the work wins over the cancellation.
         raise
 
 

@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from io import BytesIO
 from threading import Event, Thread
-from time import monotonic, sleep
+from time import monotonic, process_time, sleep
 
 from httpx import ASGITransport, AsyncClient
 from openpyxl import load_workbook
@@ -317,16 +317,20 @@ class TestExportAccountDataControllerCancellation:
                 headers={**fixture.client.headers, **fixture.headers()},
             ) as http:
                 request = asyncio.create_task(http.get(URL))
-                started = monotonic()
                 # Poll the database off the event loop so the request progresses.
                 await asyncio.to_thread(
                     _wait_until_a_request_queues_for_the_lock, fixture
                 )
+                started = monotonic()
                 for _ in range(cancellations):
                     request.cancel()
                     await asyncio.sleep(0.05)
 
                 assert not request.done(), 'the lock work was abandoned'
+                # Waiting for the lock work must leave the event loop idle.
+                cpu_before = process_time()
+                await asyncio.sleep(1)
+                assert process_time() - cpu_before < 0.5, 'the event loop was spinning'
                 # Cancelling must neither drop the queued work nor block the loop
                 # until the database gives up on the lock (five seconds).
                 await asyncio.to_thread(
